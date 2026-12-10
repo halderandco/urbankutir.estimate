@@ -939,6 +939,16 @@
             font-size: 12px;
         }
 
+        /* Header serial number cell (SL No column of a header row) */
+        .items-editor-table tr.group-row td.header-serial-cell {
+            text-align: center;
+            font-weight: 700;
+            color: var(--primary-dark);
+            font-size: 12px;
+            background-color: var(--light-accent);
+            border-top: 2px solid var(--accent-color);
+        }
+
         .group-header-content {
             display: flex;
             align-items: center;
@@ -2366,9 +2376,11 @@ Installation/delivery timelines are estimates and subject to weather conditions 
             /* ============================================================
                ESTIMATE ITEMS — HEADER BASED DATA MODEL
                ============================================================
-               headers: [{ id, title }]
-               items:   [{ slNo, name, hsnCode, qty, price, unit, total, headerId }]
+               headers: [{ id, title, displayNo }]
+               items:   [{ slNo, name, hsnCode, qty, price, unit, total, headerId, displayNo }]
                Every line item belongs to exactly one header.
+               displayNo is DYNAMICALLY generated (e.g., "1", "1.1", "2.3")
+               and is never stored as user input.
                ============================================================ */
             let structureIdCounter = 0;
             let headers = [];
@@ -2378,7 +2390,7 @@ Installation/delivery timelines are estimates and subject to weather conditions 
             function initStructure() {
                 structureIdCounter = 0;
                 const headerId = nextId('hdr');
-                headers = [{ id: headerId, title: '' }];
+                headers = [{ id: headerId, title: '', displayNo: '1' }];
                 items = [{
                     slNo: 1,
                     name: "",
@@ -2387,7 +2399,8 @@ Installation/delivery timelines are estimates and subject to weather conditions 
                     price: 0,
                     unit: "Pcs",
                     total: 0,
-                    headerId: headerId
+                    headerId: headerId,
+                    displayNo: '1.1'
                 }];
             }
             
@@ -2642,7 +2655,11 @@ Installation/delivery timelines are estimates and subject to weather conditions 
             }
             
             // Keeps the items array aligned with the on-screen order and
-            // guarantees slNo === array index + 1 (used by the row handlers).
+            // generates dynamic hierarchical display numbers:
+            //   - Headers:        1, 2, 3, ...
+            //   - Line items:     1.1, 1.2, 2.1, 2.2, ...
+            // These are recomputed on every structural change so numbering
+            // stays continuous and free of duplication.
             function normalizeStructure() {
                 if (!headers.length && items.length) {
                     headers.push({ id: nextId('hdr'), title: '' });
@@ -2665,6 +2682,15 @@ Installation/delivery timelines are estimates and subject to weather conditions 
                 ordered.forEach((item, idx) => {
                     item.slNo = idx + 1;
                     items.push(item);
+                });
+                
+                // Dynamic hierarchical numbering
+                headers.forEach((header, hIdx) => {
+                    header.displayNo = String(hIdx + 1);
+                    const headerItems = items.filter(item => item.headerId === header.id);
+                    headerItems.forEach((item, iIdx) => {
+                        item.displayNo = `${hIdx + 1}.${iIdx + 1}`;
+                    });
                 });
             }
             
@@ -2736,13 +2762,15 @@ Installation/delivery timelines are estimates and subject to weather conditions 
             function createItemRow(item) {
                 const index = items.indexOf(item);
                 const row = document.createElement('tr');
+                // data-index gives a stable reference for input handlers
+                row.setAttribute('data-index', index);
                 row.innerHTML = `
-                    <td><input type="text" class="item-sno" value="${item.slNo}" readonly></td>
-                    <td><input type="text" class="item-name" value="${item.name}" placeholder="Description of work/material"></td>
-                    <td><input type="text" class="item-hsn" value="${item.hsnCode}" placeholder="HSN/SAC code"></td>
+                    <td><input type="text" class="item-sno" value="${escapeHtml(item.displayNo || String(item.slNo))}" readonly></td>
+                    <td><input type="text" class="item-name" value="${escapeHtml(item.name)}" placeholder="Description of work/material"></td>
+                    <td><input type="text" class="item-hsn" value="${escapeHtml(item.hsnCode)}" placeholder="HSN/SAC code"></td>
                     <td><input type="number" class="item-qty" value="${item.qty}" placeholder="Qty" min="0" step="0.01"></td>
                     <td><input type="number" class="item-price" value="${item.price}" placeholder="Rate" min="0" step="0.01"></td>
-                    <td><input type="text" class="item-unit" value="${item.unit}" placeholder="Unit"></td>
+                    <td><input type="text" class="item-unit" value="${escapeHtml(item.unit)}" placeholder="Unit"></td>
                     <td><input type="text" class="item-total" value="${formatCurrency(item.total, true)}" readonly></td>
                     <td class="text-center">
                         <button type="button" class="item-action-btn" data-index="${index}" aria-label="Delete item">
@@ -2757,7 +2785,8 @@ Installation/delivery timelines are estimates and subject to weather conditions 
                 const tr = document.createElement('tr');
                 tr.className = 'group-row';
                 tr.innerHTML = `
-                    <td colspan="8">
+                    <td class="header-serial-cell">${escapeHtml(header.displayNo || '')}</td>
+                    <td colspan="7">
                         <div class="group-header-content">
                             <i class="fas fa-layer-group" style="color: var(--primary-color);"></i>
                             <input type="text" class="group-title-input" data-header-id="${header.id}" value="${escapeHtml(header.title || '')}" placeholder="Header title — e.g., Living Room / Carpentry Work" aria-label="Header title">
@@ -2859,21 +2888,21 @@ Installation/delivery timelines are estimates and subject to weather conditions 
                 itemsContainer.querySelectorAll('.item-qty, .item-price').forEach(input => {
                     input.addEventListener('input', function() {
                         const row = this.closest('tr');
+                        const index = parseInt(row.getAttribute('data-index'), 10);
+                        if (isNaN(index) || !items[index]) return;
+                        
                         const qty = parseFloat(row.querySelector('.item-qty').value) || 0;
                         const price = parseFloat(row.querySelector('.item-price').value) || 0;
                         const total = qty * price;
                         row.querySelector('.item-total').value = formatCurrency(total, true);
                         
-                        const sno = parseInt(row.querySelector('.item-sno').value, 10) - 1;
-                        if (isNaN(sno) || !items[sno]) return;
+                        items[index].qty = qty;
+                        items[index].price = price;
+                        items[index].total = total;
                         
-                        items[sno].qty = qty;
-                        items[sno].price = price;
-                        items[sno].total = total;
-                        
-                        items[sno].name = row.querySelector('.item-name').value;
-                        items[sno].hsnCode = row.querySelector('.item-hsn').value;
-                        items[sno].unit = row.querySelector('.item-unit').value;
+                        items[index].name = row.querySelector('.item-name').value;
+                        items[index].hsnCode = row.querySelector('.item-hsn').value;
+                        items[index].unit = row.querySelector('.item-unit').value;
                         
                         updateEditorSubtotals();
                         updateEstimatePreview();
@@ -2884,15 +2913,15 @@ Installation/delivery timelines are estimates and subject to weather conditions 
                 itemsContainer.querySelectorAll('.item-name, .item-hsn, .item-unit').forEach(input => {
                     input.addEventListener('input', function() {
                         const row = this.closest('tr');
-                        const sno = parseInt(row.querySelector('.item-sno').value, 10) - 1;
-                        if (isNaN(sno) || !items[sno]) return;
+                        const index = parseInt(row.getAttribute('data-index'), 10);
+                        if (isNaN(index) || !items[index]) return;
                         
                         if (this.classList.contains('item-name')) {
-                            items[sno].name = this.value;
+                            items[index].name = this.value;
                         } else if (this.classList.contains('item-hsn')) {
-                            items[sno].hsnCode = this.value;
+                            items[index].hsnCode = this.value;
                         } else if (this.classList.contains('item-unit')) {
-                            items[sno].unit = this.value;
+                            items[index].unit = this.value;
                         }
                         
                         updateEstimatePreview();
@@ -2930,22 +2959,24 @@ Installation/delivery timelines are estimates and subject to weather conditions 
             function buildItemRowHTML(item) {
                 return `
                     <tr>
-                        <td class="text-center">${item.slNo}</td>
-                        <td>${item.name || '-'}</td>
-                        <td class="text-center">${item.hsnCode || '-'}</td>
+                        <td class="text-center">${escapeHtml(item.displayNo || String(item.slNo))}</td>
+                        <td>${escapeHtml(item.name) || '-'}</td>
+                        <td class="text-center">${escapeHtml(item.hsnCode) || '-'}</td>
                         <td class="text-center">${item.qty}</td>
                         <td class="text-right">${formatCurrency(item.price, true)}</td>
-                        <td class="text-center">${item.unit || 'Pcs'}</td>
+                        <td class="text-center">${escapeHtml(item.unit) || 'Pcs'}</td>
                         <td class="text-right">${formatCurrency(item.total, true)}</td>
                     </tr>
                 `;
             }
             
             // Builds the grouped table body: every header followed by its line
-            // items and a subtotal, then a grand total row.
-            // Both the live preview and the print/PDF output use this function
-            // so all calculations stay identical.
+            // items and a subtotal, then a grand total row. Header serials and
+            // line-item serials are rendered hierarchically (1, 1.1, 1.2, 2, 2.1…).
             function buildItemsTableBodyHTML(emptyHTML) {
+                // Ensure dynamic display numbers are fresh
+                normalizeStructure();
+                
                 const visibleItems = items.filter(item => !(String(item.name || '').trim() === '' && item.total === 0));
                 if (!visibleItems.length) return emptyHTML;
                 
@@ -2957,7 +2988,8 @@ Installation/delivery timelines are estimates and subject to weather conditions 
                     if (!headerItems.length) return;
                     
                     const title = (header.title || '').trim() || 'Section';
-                    html += `<tr class="est-group-row"><td colspan="7">${escapeHtml(title)}</td></tr>`;
+                    const headerNo = header.displayNo || '';
+                    html += `<tr class="est-group-row"><td class="text-center">${escapeHtml(headerNo)}</td><td colspan="6">${escapeHtml(title)}</td></tr>`;
                     
                     headerItems.forEach(item => {
                         html += buildItemRowHTML(item);

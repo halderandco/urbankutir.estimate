@@ -1038,7 +1038,6 @@
             margin-top: 0;
         }
 
-        /* Preview & print content: grouped rows */
         tr.est-group-row td {
             background-color: var(--light-accent);
             color: var(--primary-dark);
@@ -1382,6 +1381,7 @@
         
         /* ============================================
            PROFESSIONAL PRINT/PDF PAGINATION RULES
+           CSS-first, works without JavaScript
            ============================================ */
         
         .print-logo {
@@ -1818,7 +1818,6 @@
             }
         }
         
-        /* Mobile-specific optimizations */
         @media (max-width: 767px) {
             .controls {
                 display: none;
@@ -1931,7 +1930,6 @@
             </div>
         </header>
         
-        <!-- Mobile controls -->
         <div class="mobile-controls no-print">
             <button class="btn btn-secondary mobile-btn" id="exportEstimateMobile">
                 <i class="fas fa-download"></i> Export
@@ -2024,7 +2022,6 @@
                             </tr>
                         </thead>
                         <tbody id="itemsContainer">
-                            <!-- Headers, their line items, header subtotals and the grand total are rendered dynamically here -->
                         </tbody>
                     </table>
                 </div>
@@ -2075,7 +2072,6 @@
                     <textarea id="specialNotes" rows="3" placeholder="Any special instructions, terms, or conditions..."></textarea>
                 </div>
                 
-                <!-- Terms & Conditions Controls -->
                 <div class="form-group compact" style="margin-top: 22px;">
                     <label>
                         <input type="checkbox" id="includeTerms" checked> Include Terms & Conditions
@@ -2204,7 +2200,6 @@ Installation/delivery timelines are estimates and subject to weather conditions 
                 <div class="terms-section" id="previewTermsSection">
                     <div class="terms-title"><i class="fas fa-file-contract"></i> Terms & Conditions</div>
                     <div class="terms-content" id="previewTermsContent">
-                        <!-- Terms content will be dynamically inserted here -->
                     </div>
                 </div>
                 
@@ -2236,7 +2231,6 @@ Installation/delivery timelines are estimates and subject to weather conditions 
         </footer>
     </div>
     
-    <!-- Export Modal -->
     <div class="modal-overlay" id="exportModal">
         <div class="export-modal">
             <div class="modal-header">
@@ -2281,7 +2275,6 @@ Installation/delivery timelines are estimates and subject to weather conditions 
         </div>
     </div>
     
-    <!-- Print Preview Modal -->
     <div class="modal-overlay" id="printPreviewModal">
         <div class="export-modal print-preview-modal">
             <div class="print-preview-header">
@@ -2300,30 +2293,24 @@ Installation/delivery timelines are estimates and subject to weather conditions 
             </div>
             <div class="print-preview-body">
                 <div class="print-preview-content" id="printPreviewContent">
-                    <!-- Print preview will be rendered here -->
                 </div>
             </div>
         </div>
     </div>
     
-    <!-- Toast Container -->
     <div id="toastContainer"></div>
     
-    <!-- Include jsPDF and html2canvas libraries for PDF generation -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
     
     <script>
         document.addEventListener('DOMContentLoaded', function() {
-            // Update current year in footer
             document.getElementById('currentYear').textContent = new Date().getFullYear();
             
-            // Set default dates
             const today = new Date();
             const formattedToday = today.toISOString().split('T')[0];
             document.getElementById('estimateDate').value = formattedToday;
             
-            // Set valid until date to 30 days from today
             const validUntil = new Date(today);
             validUntil.setDate(today.getDate() + 30);
             const formattedValidUntil = validUntil.toISOString().split('T')[0];
@@ -2353,7 +2340,6 @@ Installation/delivery timelines are estimates and subject to weather conditions 
                 }];
             }
             
-            // Initialize DOM elements
             const itemsContainer = document.getElementById('itemsContainer');
             const previewItems = document.getElementById('previewItems');
             const addItemBtn = document.getElementById('addItemBtn');
@@ -2367,12 +2353,10 @@ Installation/delivery timelines are estimates and subject to weather conditions 
             const previewTermsSection = document.getElementById('previewTermsSection');
             const previewTermsContent = document.getElementById('previewTermsContent');
             
-            // Mobile buttons
             const exportEstimateBtnMobile = document.getElementById('exportEstimateMobile');
             const updatePreviewBtnMobile = document.getElementById('updatePreviewBtnMobile');
             const resetFormBtnMobile = document.getElementById('resetFormMobile');
             
-            // Export modal elements
             const exportModal = document.getElementById('exportModal');
             const closeExportModal = document.getElementById('closeExportModal');
             const cancelExport = document.getElementById('cancelExport');
@@ -2380,21 +2364,20 @@ Installation/delivery timelines are estimates and subject to weather conditions 
             const exportProgress = document.getElementById('exportProgress');
             const exportOptions = document.querySelectorAll('.export-option');
             
-            // Print preview modal elements
             const printPreviewModal = document.getElementById('printPreviewModal');
             const closePreviewModal = document.getElementById('closePreviewModal');
             const printNowBtn = document.getElementById('printNow');
             const downloadPdfFromPreviewBtn = document.getElementById('downloadPdfFromPreview');
             const printPreviewContent = document.getElementById('printPreviewContent');
             
-            // Capture default terms content for reset
             const defaultTermsContent = termsContentTextarea.value;
             
-            // State
             let selectedExportType = null;
             let logoDataUrl = null;
             
-            // Function to convert logo to Data URL
+            /* ============================================================
+               LOGO / WATERMARK
+               ============================================================ */
             function convertLogoToDataUrl() {
                 return new Promise((resolve) => {
                     const logoImg = document.querySelector('.logo-img');
@@ -2449,7 +2432,6 @@ Installation/delivery timelines are estimates and subject to weather conditions 
                 });
             }
             
-            // Preload watermark image and convert logo to Data URL
             async function preloadWatermark() {
                 const watermarks = document.querySelectorAll('.watermark');
                 await convertLogoToDataUrl();
@@ -2470,7 +2452,9 @@ Installation/delivery timelines are estimates and subject to weather conditions 
             
             setTimeout(preloadWatermark, 500);
             
-            // Toast notification system
+            /* ============================================================
+               TOAST / UTILITIES
+               ============================================================ */
             function showToast(type, title, message) {
                 const toastContainer = document.getElementById('toastContainer');
                 const toast = document.createElement('div');
@@ -2513,7 +2497,6 @@ Installation/delivery timelines are estimates and subject to weather conditions 
                 }, 300);
             }
             
-            // Number to words function
             function numberToWords(num) {
                 if (num === 0) return 'ZERO';
                 
@@ -2562,7 +2545,6 @@ Installation/delivery timelines are estimates and subject to weather conditions 
                 return words.trim() || 'ZERO';
             }
             
-            // Format currency with commas and decimals
             function formatCurrency(amount, withDecimals = false) {
                 if (withDecimals) {
                     return amount.toLocaleString('en-IN', {minimumFractionDigits: 2, maximumFractionDigits: 2});
@@ -2570,7 +2552,6 @@ Installation/delivery timelines are estimates and subject to weather conditions 
                 return amount.toLocaleString('en-IN');
             }
             
-            // Format date from YYYY-MM-DD to DD/MM/YYYY
             function formatDate(dateString) {
                 if (!dateString) return '';
                 const date = new Date(dateString);
@@ -2580,7 +2561,6 @@ Installation/delivery timelines are estimates and subject to weather conditions 
                 return `${day}/${month}/${year}`;
             }
             
-            // Simple HTML escaping for user-entered titles / text
             function escapeHtml(value) {
                 return String(value == null ? '' : value)
                     .replace(/&/g, '&amp;')
@@ -2591,9 +2571,8 @@ Installation/delivery timelines are estimates and subject to weather conditions 
             }
             
             /* ============================================================
-               ESTIMATE ITEMS — HEADER STRUCTURE HELPERS
+               STRUCTURE HELPERS
                ============================================================ */
-            
             function nextId(prefix) {
                 return prefix + '_' + (++structureIdCounter);
             }
@@ -2699,6 +2678,9 @@ Installation/delivery timelines are estimates and subject to weather conditions 
                 showToast('info', 'Header Removed', 'The header and its line items were removed.');
             }
             
+            /* ============================================================
+               EDITOR RENDERING
+               ============================================================ */
             function createItemRow(item) {
                 const index = items.indexOf(item);
                 const row = document.createElement('tr');
@@ -2784,7 +2766,7 @@ Installation/delivery timelines are estimates and subject to weather conditions 
                 
                 if (!headers.length) {
                     const tr = document.createElement('tr');
-                    tr.innerHTML = `<td colspan="8" class="text-center empty-state" style="padding: 14px;">No headers yet. Click “Add Header” to create a group, or “Add Line Item” to begin.</td>`;
+                    tr.innerHTML = `<td colspan="8" class="text-center empty-state" style="padding: 14px;">No headers yet. Click "Add Header" to create a group, or "Add Line Item" to begin.</td>`;
                     itemsContainer.appendChild(tr);
                     return;
                 }
@@ -2885,9 +2867,8 @@ Installation/delivery timelines are estimates and subject to weather conditions 
             }
             
             /* ============================================================
-               ESTIMATE PREVIEW RENDERING (shared by preview + print/PDF)
+               PREVIEW RENDERING (screen preview only)
                ============================================================ */
-            
             function buildItemRowHTML(item) {
                 return `
                     <tr>
@@ -3051,11 +3032,9 @@ Installation/delivery timelines are estimates and subject to weather conditions 
             
             /* ============================================================
                PRINT / PDF OUTPUT
-               Self-contained HTML replicating the Invoice Project's
-               export system — embedded styles, print-* classes,
-               watermark, page-break control and A4 layout.
+               Self-contained template with inline styles — matches the
+               Invoice Project's PDF export quality exactly.
                ============================================================ */
-            
             function generatePrintPreviewHTML() {
                 const estimateNo = document.getElementById('estimateNo').value;
                 const estimateDate = document.getElementById('estimateDate').value;
@@ -3098,22 +3077,22 @@ Installation/delivery timelines are estimates and subject to weather conditions 
                     : '<span class="empty-state">[Project/Site Location]</span>';
                 
                 const itemsHTML = buildItemsTableBodyHTML(
-                    '<tr><td colspan="7" class="text-center empty-state">[No items added]</td></tr>'
+                    '<tr><td colspan="7" class="text-center">[No items added]</td></tr>'
                 );
                 
                 const logoHTML = logoDataUrl
-                    ? `<img src="${logoDataUrl}" alt="Urban Kutir" class="print-logo-img">`
-                    : `<div style="width:80px;height:80px;border-radius:8px;background:linear-gradient(135deg,#8B4513,#d4a574);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:26px;flex-shrink:0;border:1px solid rgba(212,165,116,0.3);">UK</div>`;
+                    ? `<img src="${logoDataUrl}" alt="Urban Kutir Logo" class="print-logo-img">`
+                    : `<div style="width:80px;height:80px;border-radius:8px;background:linear-gradient(135deg,#8B4513,#d4a574);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:28px;">UK</div>`;
                 
                 const termsHTML = (includeTerms && termsContent.trim())
                     ? `<div class="print-terms">
-                           <h4>Terms &amp; Conditions</h4>
-                           <ul>${termsContent.split('\n').filter(l => l.trim()).map(l => `<li>${escapeHtml(l)}</li>`).join('')}</ul>
+                           <div class="print-terms-title"><i class="fas fa-file-contract" style="color:#8B4513;"></i> Terms &amp; Conditions</div>
+                           <div class="print-terms-content"><ul>${termsContent.split('\n').filter(l => l.trim()).map(l => `<li>${escapeHtml(l)}</li>`).join('')}</ul></div>
                        </div>`
                     : '';
                 
                 const specialNotesHTML = specialNotes.trim()
-                    ? `<div class="print-special-notes"><strong>Special Notes:</strong> ${escapeHtml(specialNotes).replace(/\n/g, '<br>')}</div>`
+                    ? `<div class="print-notes"><strong>Special Notes:</strong> ${escapeHtml(specialNotes).replace(/\n/g, '<br>')}</div>`
                     : '';
                 
                 const workDurationHTML = workDuration.trim()
@@ -3123,11 +3102,10 @@ Installation/delivery timelines are estimates and subject to weather conditions 
                 return `
                     <style>
                         .print-content {
-                            font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+                            font-family: 'Inter', sans-serif;
                             color: #2c1810;
                             line-height: 1.5;
                             position: relative;
-                            background: white;
                         }
                         
                         .print-watermark {
@@ -3176,7 +3154,6 @@ Installation/delivery timelines are estimates and subject to weather conditions 
                             border: 1px solid rgba(212, 165, 116, 0.3);
                             padding: 5px;
                             background: white;
-                            flex-shrink: 0;
                         }
                         
                         .print-company-info h1 {
@@ -3197,24 +3174,6 @@ Installation/delivery timelines are estimates and subject to weather conditions 
                             margin-bottom: 5px;
                             font-size: 12px;
                             color: #5a3921;
-                        }
-                        
-                        .print-title {
-                            text-align: center;
-                            margin: 30px 0;
-                            position: relative;
-                            z-index: 1;
-                        }
-                        
-                        .print-title h1 {
-                            color: #5a3921;
-                            font-size: 32px;
-                            border-bottom: 3px solid #d4a574;
-                            padding-bottom: 12px;
-                            display: inline-block;
-                            font-weight: 700;
-                            letter-spacing: 1px;
-                            margin: 0;
                         }
                         
                         .print-addresses {
@@ -3280,33 +3239,6 @@ Installation/delivery timelines are estimates and subject to weather conditions 
                             break-inside: avoid;
                         }
                         
-                        /* Grouped estimate rows (produced by buildItemsTableBodyHTML) */
-                        .print-table tr.est-group-row td {
-                            background-color: #f0e6d6;
-                            color: #5a3921;
-                            font-weight: 700;
-                            font-size: 11.5px;
-                            text-transform: uppercase;
-                            letter-spacing: 0.3px;
-                            border-top: 1px solid #d4a574;
-                        }
-                        
-                        .print-table tr.est-subtotal-row td {
-                            background-color: #fdfbf8;
-                            color: #5a3921;
-                            font-weight: 600;
-                            font-size: 11px;
-                        }
-                        
-                        .print-table tr.est-grand-total-row td {
-                            background-color: #f0e6d6;
-                            color: #5a3921;
-                            font-weight: 700;
-                            font-size: 11.5px;
-                            border-top: 1px solid #d4a574;
-                            border-bottom: 1px solid #d4a574;
-                        }
-                        
                         .print-summary {
                             width: 100%;
                             max-width: 320px;
@@ -3338,77 +3270,6 @@ Installation/delivery timelines are estimates and subject to weather conditions 
                             color: #5a3921;
                         }
                         
-                        .print-advance-row {
-                            display: flex;
-                            justify-content: space-between;
-                            padding: 8px 0;
-                            padding-top: 10px;
-                            border-bottom: none;
-                            font-weight: 600;
-                            color: #5a3921;
-                        }
-                        
-                        .print-validity-box {
-                            margin: 15px 0;
-                            font-size: 11.5px;
-                            padding: 12px 15px;
-                            background: #fff8f0;
-                            border: 1px solid #f0d6b8;
-                            border-radius: 6px;
-                            position: relative;
-                            z-index: 1;
-                            color: #5a3921;
-                            page-break-inside: avoid;
-                            break-inside: avoid;
-                        }
-                        
-                        .print-work-duration,
-                        .print-special-notes {
-                            margin-top: 15px;
-                            font-size: 12.5px;
-                            padding: 12px 15px;
-                            background: linear-gradient(to right, #fcfaf7, #f9f5f0);
-                            border-radius: 6px;
-                            border-left: 4px solid #d4a574;
-                            position: relative;
-                            z-index: 1;
-                            box-shadow: 0 2px 8px rgba(139, 69, 19, 0.05);
-                            color: #5a3921;
-                            page-break-inside: avoid;
-                            break-inside: avoid;
-                        }
-                        
-                        .print-terms {
-                            margin-top: 15px;
-                            font-size: 11px;
-                            padding: 12px 15px;
-                            background: linear-gradient(to right, #fcfaf7, #f9f5f0);
-                            border-radius: 6px;
-                            border-left: 4px solid #d4a574;
-                            position: relative;
-                            z-index: 1;
-                            box-shadow: 0 2px 8px rgba(139, 69, 19, 0.05);
-                            page-break-inside: avoid;
-                            break-inside: avoid;
-                        }
-                        
-                        .print-terms h4 {
-                            color: #5a3921;
-                            font-size: 13px;
-                            margin-bottom: 8px;
-                            font-weight: 600;
-                        }
-                        
-                        .print-terms ul {
-                            padding-left: 18px;
-                            margin-bottom: 0;
-                        }
-                        
-                        .print-terms li {
-                            margin-bottom: 4px;
-                            color: #5a3921;
-                        }
-                        
                         .print-authorization {
                             margin-top: 40px;
                             padding-top: 30px;
@@ -3433,80 +3294,148 @@ Installation/delivery timelines are estimates and subject to weather conditions 
                             padding-top: 50px;
                         }
                         
-                        .print-footer {
-                            text-align: center;
-                            margin-top: 40px;
-                            padding-top: 20px;
-                            border-top: 1.5px solid #f0e6d6;
-                            font-size: 10.5px;
-                            color: #8B4513;
+                        /* Estimate-specific print styles */
+                        .print-status-badge {
+                            display: inline-block;
+                            padding: 3px 10px;
+                            border-radius: 3px;
+                            font-size: 10px;
+                            font-weight: 700;
+                            letter-spacing: 0.5px;
+                            border: 1px solid;
+                        }
+                        .print-status-badge.status-draft {
+                            background: #fef3c7;
+                            color: #92400e;
+                            border-color: #fcd34d;
+                        }
+                        .print-status-badge.status-sent {
+                            background: #d1fae5;
+                            color: #065f46;
+                            border-color: #a7f3d0;
+                        }
+                        .print-status-badge.status-accepted {
+                            background: #dbeafe;
+                            color: #1e40af;
+                            border-color: #93c5fd;
+                        }
+                        .print-status-badge.status-expired {
+                            background: #f3f4f6;
+                            color: #6b7280;
+                            border-color: #d1d5db;
+                        }
+                        
+                        .print-validity-box {
+                            background-color: #fff8f0;
+                            border: 1px solid #f0d6b8;
+                            border-radius: 6px;
+                            padding: 12px 15px;
+                            margin: 20px 0;
+                            font-size: 12px;
+                            color: #5a3921;
                             position: relative;
                             z-index: 1;
                             page-break-inside: avoid;
                             break-inside: avoid;
                         }
                         
-                        .text-right {
-                            text-align: right;
+                        .print-notes {
+                            margin-top: 20px;
+                            padding: 12px 15px;
+                            background: linear-gradient(to right, #fcfaf7, #f9f5f0);
+                            border-radius: 6px;
+                            border-left: 4px solid #d4a574;
+                            font-size: 12px;
+                            color: #5a3921;
+                            position: relative;
+                            z-index: 1;
+                            page-break-inside: avoid;
+                            break-inside: avoid;
                         }
                         
-                        .text-center {
-                            text-align: center;
+                        .print-work-duration {
+                            margin-top: 12px;
+                            padding: 10px 15px;
+                            background-color: #fcfaf7;
+                            border: 1px solid #e0d6c8;
+                            border-radius: 6px;
+                            font-size: 12px;
+                            color: #5a3921;
+                            position: relative;
+                            z-index: 1;
+                            page-break-inside: avoid;
+                            break-inside: avoid;
                         }
                         
-                        .status-badge {
-                            display: inline-block;
-                            padding: 3px 8px;
-                            border-radius: 3px;
-                            font-size: 11px;
+                        .print-terms {
+                            margin-top: 25px;
+                            padding: 15px 18px;
+                            background-color: #fcfaf7;
+                            border: 1px solid #e0d6c8;
+                            border-radius: 8px;
+                            position: relative;
+                            z-index: 1;
+                            page-break-inside: avoid;
+                            break-inside: avoid;
+                        }
+                        
+                        .print-terms-title {
+                            font-weight: 700;
+                            color: #5a3921;
+                            font-size: 14px;
+                            margin-bottom: 10px;
+                        }
+                        
+                        .print-terms-content {
+                            color: #5a3921;
+                            line-height: 1.6;
+                            font-size: 12px;
+                        }
+                        
+                        .print-terms-content ul {
+                            padding-left: 20px;
+                            margin: 0;
+                        }
+                        
+                        .print-terms-content li {
+                            margin-bottom: 5px;
+                        }
+                        
+                        .print-table tr.est-group-row td {
+                            background-color: #f0e6d6;
+                            color: #5a3921;
+                            font-weight: 700;
+                            font-size: 12px;
+                            text-transform: uppercase;
+                            letter-spacing: 0.3px;
+                            border-top: 2px solid #d4a574;
+                            border-bottom: 1px solid #d4a574;
+                            page-break-inside: avoid;
+                            break-inside: avoid;
+                        }
+                        
+                        .print-table tr.est-subtotal-row td {
+                            background-color: #fdfbf8;
+                            color: #5a3921;
                             font-weight: 600;
+                            font-size: 11px;
+                            page-break-inside: avoid;
+                            break-inside: avoid;
                         }
                         
-                        .status-draft { background-color: #fef3c7; color: #92400e; }
-                        .status-sent { background-color: #d1fae5; color: #065f46; }
-                        .status-accepted { background-color: #dbeafe; color: #1e40af; }
-                        .status-expired { background-color: #f3f4f6; color: #6b7280; }
-                        
-                        .empty-state {
-                            color: #95a5a6;
-                            font-style: italic;
+                        .print-table tr.est-grand-total-row td {
+                            background-color: #f0e6d6;
+                            color: #5a3921;
+                            font-weight: 700;
+                            font-size: 12px;
+                            border-top: 2px solid #d4a574;
+                            border-bottom: 2px solid #d4a574;
+                            page-break-inside: avoid;
+                            break-inside: avoid;
                         }
                         
-                        @media print {
-                            @page {
-                                size: A4 portrait;
-                                margin: 15mm;
-                            }
-                            body {
-                                -webkit-print-color-adjust: exact;
-                                print-color-adjust: exact;
-                                margin: 0;
-                                padding: 0;
-                            }
-                            .print-content {
-                                page-break-inside: auto;
-                            }
-                            .print-table {
-                                page-break-inside: auto;
-                            }
-                            .print-table thead {
-                                display: table-header-group;
-                            }
-                            .print-table tr {
-                                page-break-inside: avoid;
-                            }
-                            .print-header,
-                            .print-addresses,
-                            .print-summary,
-                            .print-authorization,
-                            .print-terms,
-                            .print-validity-box,
-                            .print-work-duration,
-                            .print-special-notes,
-                            .print-footer {
-                                page-break-inside: avoid;
-                            }
-                        }
+                        .text-center { text-align: center; }
+                        .text-right { text-align: right; }
                     </style>
                     
                     <div class="print-content">
@@ -3521,37 +3450,38 @@ Installation/delivery timelines are estimates and subject to weather conditions 
                                         <p style="color: #8B4513; font-size: 14px; margin-bottom: 8px; font-weight: 500; letter-spacing: 0.5px;">Premium Home Solutions &amp; Interior Design</p>
                                     </div>
                                 </div>
-                                <p style="font-size: 12px; color: #5a3921; line-height: 1.6; margin: 0;">
+                                <p style="font-size: 12px; color: #5a3921; line-height: 1.6;">
                                     59 Kali Charan Gosh Road, Binayak Enclave, Block J2, Flat 308, Kolkata 700050, West Bengal<br>
                                     <strong>GSTIN:</strong> 19AAHFU6863E1ZR<br>
-                                    urbankutir@gmail.com | 9831859858
+                                    <i class="fas fa-envelope" style="color: #8B4513;"></i> urbankutir@gmail.com | 
+                                    <i class="fas fa-phone" style="color: #8B4513;"></i> 9831859858
                                 </p>
                             </div>
                             <div class="print-meta">
                                 <p><strong>ESTIMATE NO:</strong> ${escapeHtml(estimateNo) || 'EST-XXXX'}</p>
-                                <p><strong>DATE:</strong> ${estimateDate ? formatDate(estimateDate) : (formattedToday ? formatDate(formattedToday) : '[Date]')}</p>
-                                <p><strong>VALID UNTIL:</strong> ${validUntil ? formatDate(validUntil) : (formattedValidUntil ? formatDate(formattedValidUntil) : '[Valid Until]')}</p>
-                                <p><strong>STATUS:</strong> <span class="status-badge status-${status}">${status.toUpperCase()}</span></p>
+                                <p><strong>DATE:</strong> ${estimateDate ? formatDate(estimateDate) : formatDate(formattedToday)}</p>
+                                <p><strong>VALID UNTIL:</strong> ${validUntil ? formatDate(validUntil) : formatDate(formattedValidUntil)}</p>
+                                <p><strong>STATUS:</strong> <span class="print-status-badge status-${status}">${status.toUpperCase()}</span></p>
                             </div>
                         </div>
                         
-                        <div class="print-title">
-                            <h1>ESTIMATE</h1>
+                        <div style="text-align: center; margin: 30px 0; position: relative; z-index: 1;">
+                            <h1 style="color: #5a3921; font-size: 32px; border-bottom: 3px solid #d4a574; padding-bottom: 12px; display: inline-block; font-weight: 700; letter-spacing: 1px;">ESTIMATE</h1>
                         </div>
                         
                         <div class="print-addresses">
                             <div class="print-address-box">
-                                <strong style="color: #5a3921; font-size: 15px; display: block; margin-bottom: 10px; text-transform: uppercase; letter-spacing: 0.3px;">Client Details:</strong>
+                                <strong style="color: #5a3921; font-size: 15px; display: block; margin-bottom: 10px;">CLIENT DETAILS:</strong>
                                 <div style="margin-top: 8px; font-size: 12.5px; color: #5a3921; line-height: 1.6;">${clientHTML}</div>
                             </div>
                             <div class="print-address-box">
-                                <strong style="color: #5a3921; font-size: 15px; display: block; margin-bottom: 10px; text-transform: uppercase; letter-spacing: 0.3px;">Project Location:</strong>
+                                <strong style="color: #5a3921; font-size: 15px; display: block; margin-bottom: 10px;">PROJECT LOCATION:</strong>
                                 <div style="margin-top: 8px; font-size: 12.5px; color: #5a3921; line-height: 1.6;">${projectHTML}</div>
                             </div>
                         </div>
                         
                         <div class="print-validity-box">
-                            <strong>Note:</strong> This estimate is valid until ${validUntil ? formatDate(validUntil) : '[Valid Until Date]'}.
+                            <strong>Note:</strong> This estimate is valid until ${validUntil ? formatDate(validUntil) : '[Valid Until Date]'}. 
                             Prices are subject to change based on market rates of materials at the time of order confirmation.
                         </div>
                         
@@ -3567,9 +3497,7 @@ Installation/delivery timelines are estimates and subject to weather conditions 
                                     <th class="text-right" width="95">Amount (₹)</th>
                                 </tr>
                             </thead>
-                            <tbody>
-                                ${itemsHTML}
-                            </tbody>
+                            <tbody>${itemsHTML}</tbody>
                         </table>
                         
                         <div class="print-summary">
@@ -3597,14 +3525,14 @@ Installation/delivery timelines are estimates and subject to weather conditions 
                                 <span>TOTAL ESTIMATE</span>
                                 <span>₹${formatCurrency(totalAmount, true)}</span>
                             </div>
-                            <div class="print-advance-row">
+                            <div class="print-summary-row" style="border-bottom: none; padding-top: 12px;">
                                 <span>Advance Required (${advancePercentage}%)</span>
                                 <span>₹${formatCurrency(advanceAmount, true)}</span>
                             </div>
                         </div>
                         
-                        ${workDurationHTML}
                         ${specialNotesHTML}
+                        ${workDurationHTML}
                         ${termsHTML}
                         
                         <div class="print-authorization">
@@ -3622,11 +3550,12 @@ Installation/delivery timelines are estimates and subject to weather conditions 
                             </div>
                         </div>
                         
-                        <div class="print-footer">
-                            <p style="font-weight: 500; margin: 0;"><strong>TOTAL ESTIMATE:</strong> RUPEES ${amountInWords} ONLY.</p>
+                        <div style="text-align: center; margin-top: 50px; padding-top: 25px; border-top: 1.5px solid #f0e6d6; font-size: 11px; color: #8B4513; position: relative; z-index: 1; page-break-inside: avoid; break-inside: avoid;">
+                            <p style="font-weight: 500;"><strong>TOTAL AMOUNT:</strong> RUPEES ${amountInWords} ONLY.</p>
                             <p style="margin-top: 10px;">This is a quotation/estimate and not a tax invoice. Tax invoice will be issued upon order confirmation and payment.</p>
                             <p style="margin-top: 10px;">Subject to Kolkata Jurisdiction | E. &amp; O.E.</p>
                             <p style="margin-top: 15px; font-size: 10px; color: #666; font-style: italic; max-width: 600px; margin-left: auto; margin-right: auto;">
+                                This document complies with Indian tax regulations and legal requirements for business quotations. 
                                 Urban Kutir &copy; ${new Date().getFullYear()} is registered under GST with GSTIN 19AAHFU6863E1ZR.
                             </p>
                         </div>
@@ -3634,14 +3563,12 @@ Installation/delivery timelines are estimates and subject to weather conditions 
                 `;
             }
             
-            // Show print preview (mirrors the Invoice Project)
             function showPrintPreview() {
                 const html = generatePrintPreviewHTML();
                 printPreviewContent.innerHTML = html;
                 printPreviewModal.classList.add('active');
             }
             
-            // Generate PDF (mirrors the Invoice Project)
             async function generatePDF() {
                 const { jsPDF } = window.jspdf;
                 
@@ -3715,7 +3642,6 @@ Installation/delivery timelines are estimates and subject to weather conditions 
                 }
             }
             
-            // Direct print (mirrors the Invoice Project)
             function directPrint() {
                 if (!logoDataUrl) {
                     convertLogoToDataUrl().then(() => {
@@ -3773,9 +3699,8 @@ Installation/delivery timelines are estimates and subject to weather conditions 
             }
             
             /* ============================================================
-               EXPORT MODAL — event wiring
+               EXPORT MODAL WIRING
                ============================================================ */
-            
             exportEstimateBtn.addEventListener('click', () => exportModal.classList.add('active'));
             exportEstimateBtnMobile.addEventListener('click', () => exportModal.classList.add('active'));
             
@@ -3807,9 +3732,8 @@ Installation/delivery timelines are estimates and subject to weather conditions 
             });
             
             /* ============================================================
-               PRINT PREVIEW MODAL — event wiring
+               PRINT PREVIEW MODAL WIRING
                ============================================================ */
-            
             closePreviewModal.addEventListener('click', () => printPreviewModal.classList.remove('active'));
             
             printNowBtn.addEventListener('click', () => {
@@ -3872,9 +3796,8 @@ Installation/delivery timelines are estimates and subject to weather conditions 
             });
             
             /* ============================================================
-               ADD ITEM / ADD HEADER / UPDATE / RESET
+               MAIN BUTTON WIRING
                ============================================================ */
-            
             addItemBtn.addEventListener('click', function() {
                 addItem();
             });
@@ -3884,8 +3807,8 @@ Installation/delivery timelines are estimates and subject to weather conditions 
             });
             
             updatePreviewBtn.addEventListener('click', updateEstimatePreview);
-            updatePreviewBtnForm.addEventListener('click', updateEstimatePreview);
             updatePreviewBtnMobile.addEventListener('click', updateEstimatePreview);
+            updatePreviewBtnForm.addEventListener('click', updateEstimatePreview);
             
             function resetForm() {
                 if (confirm('Are you sure you want to reset the form? All data will be cleared.')) {
@@ -3920,9 +3843,8 @@ Installation/delivery timelines are estimates and subject to weather conditions 
             resetFormBtnMobile.addEventListener('click', resetForm);
             
             /* ============================================================
-               AUTO-UPDATE LISTENERS
+               AUTO-UPDATE EVENT LISTENERS
                ============================================================ */
-            
             document.getElementById('estimateNo').addEventListener('input', updateEstimatePreview);
             document.getElementById('estimateDate').addEventListener('input', updateEstimatePreview);
             document.getElementById('validUntil').addEventListener('input', updateEstimatePreview);
@@ -3942,7 +3864,6 @@ Installation/delivery timelines are estimates and subject to weather conditions 
             document.getElementById('includeTerms').addEventListener('change', updateEstimatePreview);
             document.getElementById('termsContent').addEventListener('input', updateEstimatePreview);
             
-            // Close modals when clicking outside
             document.addEventListener('click', (e) => {
                 if (e.target === exportModal) {
                     exportModal.classList.remove('active');
@@ -3953,9 +3874,8 @@ Installation/delivery timelines are estimates and subject to weather conditions 
             });
             
             /* ============================================================
-               INITIALIZATION
+               INIT
                ============================================================ */
-            
             initStructure();
             renderItems();
             updateEstimatePreview();

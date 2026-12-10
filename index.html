@@ -910,14 +910,14 @@
         }
 
         /* ============================================
-           ESTIMATE SECTIONS — OPTIONAL HIERARCHY
-           (Section Header → Subcategory → Line Items)
+           ESTIMATE SECTIONS — HEADER BASED HIERARCHY
+           (Header → Line Items → Subtotal → Grand Total)
            ============================================ */
 
-        /* Editor: section / subcategory header rows */
+        /* Editor: header / subtotal / grand total rows */
         .items-editor-table tr.group-row td,
-        .items-editor-table tr.subgroup-row td,
-        .items-editor-table tr.subtotal-row td {
+        .items-editor-table tr.subtotal-row td,
+        .items-editor-table tr.grand-total-row td {
             padding: 7px 8px;
             border-bottom: 1px solid var(--border-color);
         }
@@ -927,12 +927,16 @@
             border-top: 2px solid var(--accent-color);
         }
 
-        .items-editor-table tr.subgroup-row td {
-            background-color: #faf6f0;
-        }
-
         .items-editor-table tr.subtotal-row td {
             background-color: var(--lighter-accent);
+        }
+
+        .items-editor-table tr.grand-total-row td {
+            background-color: var(--light-accent);
+            border-top: 2px solid var(--accent-color);
+            color: var(--primary-dark);
+            font-weight: 700;
+            font-size: 12px;
         }
 
         .group-header-content {
@@ -1013,23 +1017,6 @@
             color: var(--primary-dark);
         }
 
-        .items-editor-table select {
-            width: 100%;
-            padding: 6px 7px;
-            border: 1px solid var(--border-color);
-            border-radius: 4px;
-            font-size: 11px;
-            background-color: white;
-            font-family: 'Inter', sans-serif;
-            color: var(--text-dark);
-        }
-
-        .items-editor-table select:focus {
-            border-color: var(--primary-color);
-            outline: none;
-            box-shadow: 0 0 0 2px rgba(139, 69, 19, 0.08);
-        }
-
         .section-actions {
             display: flex;
             gap: 8px;
@@ -1054,14 +1041,6 @@
             border-top: 1px solid var(--accent-color);
         }
 
-        tr.est-subgroup-row td {
-            background-color: #faf6f0;
-            color: var(--text-medium);
-            font-weight: 600;
-            font-size: 12px;
-            padding-left: 22px;
-        }
-
         tr.est-subtotal-row td {
             background-color: #fdfbf8;
             color: var(--text-medium);
@@ -1069,7 +1048,12 @@
             font-size: 11.5px;
         }
 
-        tr.est-section-total-row td {
+        tr.est-grand-total-row td {
+            background-color: var(--light-accent);
+            color: var(--primary-dark);
+            font-weight: 700;
+            font-size: 12px;
+            border-top: 1px solid var(--accent-color);
             border-bottom: 1px solid var(--accent-color);
         }
 
@@ -1627,15 +1611,6 @@
                 border: 0.5pt solid #d4a574 !important;
             }
             
-            tr.est-subgroup-row td {
-                background: #fcfaf7 !important;
-                color: #5a3921 !important;
-                font-weight: 600 !important;
-                font-size: 10pt !important;
-                padding: 1.5mm 2mm 1.5mm 5mm !important;
-                border: 0.5pt solid #f0e6d6 !important;
-            }
-            
             tr.est-subtotal-row td {
                 background: #fdfbf8 !important;
                 color: #5a3921 !important;
@@ -1644,10 +1619,19 @@
                 padding: 1.5mm 2mm !important;
                 border: 0.5pt solid #f0e6d6 !important;
             }
+
+            tr.est-grand-total-row td {
+                background: #f0e6d6 !important;
+                color: #5a3921 !important;
+                font-weight: 700 !important;
+                font-size: 10.5pt !important;
+                padding: 2mm !important;
+                border: 0.5pt solid #d4a574 !important;
+            }
             
             tr.est-group-row,
-            tr.est-subgroup-row,
-            tr.est-subtotal-row {
+            tr.est-subtotal-row,
+            tr.est-grand-total-row {
                 page-break-inside: avoid !important;
                 break-inside: avoid !important;
             }
@@ -2070,22 +2054,21 @@
                                 <th width="85">Rate (₹)</th>
                                 <th width="65">Unit</th>
                                 <th width="95">Amount (₹)</th>
-                                <th width="150">Group</th>
                                 <th width="45">Action</th>
                             </tr>
                         </thead>
                         <tbody id="itemsContainer">
-                            <!-- Ungrouped items, optional section headers, subcategories and subtotals are rendered dynamically here -->
+                            <!-- Headers, their line items, header subtotals and the grand total are rendered dynamically here -->
                         </tbody>
                     </table>
                 </div>
                 
                 <div class="section-actions">
                     <button class="add-item-btn" id="addItemBtn">
-                        <i class="fas fa-plus-circle"></i> Add New Line Item
+                        <i class="fas fa-plus-circle"></i> Add Line Item
                     </button>
                     <button class="add-item-btn" id="addSectionBtn">
-                        <i class="fas fa-layer-group"></i> Add Section Header
+                        <i class="fas fa-layer-group"></i> Add Header
                     </button>
                 </div>
                 
@@ -2380,26 +2363,33 @@ Installation/delivery timelines are estimates and subject to weather conditions 
             const formattedValidUntil = validUntil.toISOString().split('T')[0];
             document.getElementById('validUntil').value = formattedValidUntil;
             
-            // Initialize items with one empty item.
-            // sectionId / subcatId are OPTIONAL grouping references (backward compatible: null = flat item).
-            let items = [
-                { 
-                    slNo: 1, 
-                    name: "", 
-                    hsnCode: "", 
-                    qty: 1, 
-                    price: 0, 
+            /* ============================================================
+               ESTIMATE ITEMS — HEADER BASED DATA MODEL
+               ============================================================
+               headers: [{ id, title }]
+               items:   [{ slNo, name, hsnCode, qty, price, unit, total, headerId }]
+               Every line item belongs to exactly one header.
+               ============================================================ */
+            let structureIdCounter = 0;
+            let headers = [];
+            let items = [];
+            
+            // Initialize with one header containing one empty line item
+            function initStructure() {
+                structureIdCounter = 0;
+                const headerId = nextId('hdr');
+                headers = [{ id: headerId, title: '' }];
+                items = [{
+                    slNo: 1,
+                    name: "",
+                    hsnCode: "",
+                    qty: 1,
+                    price: 0,
                     unit: "Pcs",
                     total: 0,
-                    sectionId: null,
-                    subcatId: null
-                }
-            ];
-            
-            // Optional hierarchical structure: sections -> subcategories.
-            // Empty by default so the original flat estimate workflow is unchanged.
-            let sections = [];
-            let structureIdCounter = 0;
+                    headerId: headerId
+                }];
+            }
             
             // Initialize DOM elements
             const itemsContainer = document.getElementById('itemsContainer');
@@ -2444,62 +2434,12 @@ Installation/delivery timelines are estimates and subject to weather conditions 
             
             // Function to convert logo to Data URL
             function convertLogoToDataUrl() {
-                return new Promise((resolve, reject) => {
+                return new Promise((resolve) => {
                     const logoImg = document.querySelector('.logo-img');
-                    const logoFallback = document.getElementById('logo-fallback');
+                    const canvas = document.createElement('canvas');
+                    const ctx = canvas.getContext('2d');
                     
-                    // If logo image exists and is loaded
-                    if (logoImg && logoImg.src && !logoImg.src.includes('onerror')) {
-                        const canvas = document.createElement('canvas');
-                        const ctx = canvas.getContext('2d');
-                        const img = new Image();
-                        
-                        img.crossOrigin = 'anonymous';
-                        img.onload = function() {
-                            canvas.width = img.width;
-                            canvas.height = img.height;
-                            ctx.drawImage(img, 0, 0);
-                            logoDataUrl = canvas.toDataURL('image/png');
-                            resolve(logoDataUrl);
-                        };
-                        
-                        img.onerror = function() {
-                            // Create a premium fallback logo with gradient
-                            canvas.width = 120;
-                            canvas.height = 120;
-                            const gradient = ctx.createLinearGradient(0, 0, 120, 120);
-                            gradient.addColorStop(0, '#8B4513');
-                            gradient.addColorStop(0.5, '#d4a574');
-                            gradient.addColorStop(1, '#8B4513');
-                            
-                            // Draw elegant circular logo
-                            ctx.beginPath();
-                            ctx.arc(60, 60, 55, 0, Math.PI * 2);
-                            ctx.fillStyle = gradient;
-                            ctx.fill();
-                            
-                            // Add elegant border
-                            ctx.beginPath();
-                            ctx.arc(60, 60, 58, 0, Math.PI * 2);
-                            ctx.strokeStyle = '#5a3921';
-                            ctx.lineWidth = 1.5;
-                            ctx.stroke();
-                            
-                            ctx.fillStyle = 'white';
-                            ctx.font = 'bold 36px Inter';
-                            ctx.textAlign = 'center';
-                            ctx.textBaseline = 'middle';
-                            ctx.fillText('UK', 60, 60);
-                            
-                            logoDataUrl = canvas.toDataURL('image/png');
-                            resolve(logoDataUrl);
-                        };
-                        
-                        img.src = logoImg.src;
-                    } else {
-                        // Create a premium fallback logo
-                        const canvas = document.createElement('canvas');
-                        const ctx = canvas.getContext('2d');
+                    function drawFallbackLogo() {
                         canvas.width = 120;
                         canvas.height = 120;
                         
@@ -2508,27 +2448,41 @@ Installation/delivery timelines are estimates and subject to weather conditions 
                         gradient.addColorStop(0.5, '#d4a574');
                         gradient.addColorStop(1, '#8B4513');
                         
-                        // Draw elegant circular logo
                         ctx.beginPath();
-                            ctx.arc(60, 60, 55, 0, Math.PI * 2);
-                            ctx.fillStyle = gradient;
-                            ctx.fill();
-                            
-                            // Add elegant border
-                            ctx.beginPath();
-                            ctx.arc(60, 60, 58, 0, Math.PI * 2);
-                            ctx.strokeStyle = '#5a3921';
-                            ctx.lineWidth = 1.5;
-                            ctx.stroke();
-                            
-                            ctx.fillStyle = 'white';
-                            ctx.font = 'bold 36px Inter';
-                            ctx.textAlign = 'center';
-                            ctx.textBaseline = 'middle';
-                            ctx.fillText('UK', 60, 60);
-                            
+                        ctx.arc(60, 60, 55, 0, Math.PI * 2);
+                        ctx.fillStyle = gradient;
+                        ctx.fill();
+                        
+                        ctx.beginPath();
+                        ctx.arc(60, 60, 58, 0, Math.PI * 2);
+                        ctx.strokeStyle = '#5a3921';
+                        ctx.lineWidth = 1.5;
+                        ctx.stroke();
+                        
+                        ctx.fillStyle = 'white';
+                        ctx.font = 'bold 36px Inter';
+                        ctx.textAlign = 'center';
+                        ctx.textBaseline = 'middle';
+                        ctx.fillText('UK', 60, 60);
+                        
+                        logoDataUrl = canvas.toDataURL('image/png');
+                        resolve(logoDataUrl);
+                    }
+                    
+                    if (logoImg && logoImg.src) {
+                        const img = new Image();
+                        img.crossOrigin = 'anonymous';
+                        img.onload = function() {
+                            canvas.width = img.width || 120;
+                            canvas.height = img.height || 120;
+                            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
                             logoDataUrl = canvas.toDataURL('image/png');
                             resolve(logoDataUrl);
+                        };
+                        img.onerror = drawFallbackLogo;
+                        img.src = logoImg.src;
+                    } else {
+                        drawFallbackLogo();
                     }
                 });
             }
@@ -2540,7 +2494,6 @@ Installation/delivery timelines are estimates and subject to weather conditions 
                 
                 watermarks.forEach(watermark => {
                     if (logoDataUrl) {
-                        // Premium watermark styling
                         watermark.style.backgroundImage = `url('${logoDataUrl}')`;
                         watermark.style.opacity = '0.015';
                         watermark.style.width = '350px';
@@ -2576,17 +2529,14 @@ Installation/delivery timelines are estimates and subject to weather conditions 
                 
                 toastContainer.appendChild(toast);
                 
-                // Show toast
                 setTimeout(() => {
                     toast.classList.add('show');
                 }, 10);
                 
-                // Auto-remove toast after 5 seconds
                 const autoRemove = setTimeout(() => {
                     hideToast(toast);
                 }, 5000);
                 
-                // Close button
                 toast.querySelector('.toast-close').addEventListener('click', () => {
                     clearTimeout(autoRemove);
                     hideToast(toast);
@@ -2669,7 +2619,7 @@ Installation/delivery timelines are estimates and subject to weather conditions 
                 return `${day}/${month}/${year}`;
             }
             
-            // Simple HTML escaping for user-entered group titles
+            // Simple HTML escaping for user-entered titles / text
             function escapeHtml(value) {
                 return String(value == null ? '' : value)
                     .replace(/&/g, '&amp;')
@@ -2680,40 +2630,35 @@ Installation/delivery timelines are estimates and subject to weather conditions 
             }
             
             /* ============================================================
-               ESTIMATE SECTIONS — OPTIONAL HIERARCHY HELPERS
+               ESTIMATE ITEMS — HEADER STRUCTURE HELPERS
                ============================================================ */
             
+            function nextId(prefix) {
+                return prefix + '_' + (++structureIdCounter);
+            }
+            
+            function findHeader(headerId) {
+                return headers.find(h => h.id === headerId);
+            }
+            
             // Keeps the items array aligned with the on-screen order and
-            // guarantees slNo === array index + 1 (required by existing handlers).
+            // guarantees slNo === array index + 1 (used by the row handlers).
             function normalizeStructure() {
-                const sectionIds = new Set(sections.map(s => s.id));
+                if (!headers.length && items.length) {
+                    headers.push({ id: nextId('hdr'), title: '' });
+                }
+                
+                const headerIds = new Set(headers.map(h => h.id));
                 
                 items.forEach(item => {
-                    if (!item.sectionId || !sectionIds.has(item.sectionId)) {
-                        item.sectionId = null;
-                        item.subcatId = null;
-                        return;
-                    }
-                    const sec = sections.find(s => s.id === item.sectionId);
-                    if (!sec) {
-                        item.sectionId = null;
-                        item.subcatId = null;
-                        return;
-                    }
-                    if (item.subcatId && !sec.subcategories.some(c => c.id === item.subcatId)) {
-                        item.subcatId = null;
+                    if (!item.headerId || !headerIds.has(item.headerId)) {
+                        item.headerId = headers.length ? headers[0].id : null;
                     }
                 });
                 
-                // Display order: ungrouped items first (original flat behaviour),
-                // then each section (direct items, then its subcategories), in creation order.
                 const ordered = [];
-                items.filter(i => !i.sectionId).forEach(i => ordered.push(i));
-                sections.forEach(sec => {
-                    items.filter(i => i.sectionId === sec.id && !i.subcatId).forEach(i => ordered.push(i));
-                    sec.subcategories.forEach(sub => {
-                        items.filter(i => i.sectionId === sec.id && i.subcatId === sub.id).forEach(i => ordered.push(i));
-                    });
+                headers.forEach(header => {
+                    items.filter(item => item.headerId === header.id).forEach(item => ordered.push(item));
                 });
                 
                 items.length = 0;
@@ -2723,11 +2668,12 @@ Installation/delivery timelines are estimates and subject to weather conditions 
                 });
             }
             
-            function findSection(secId) {
-                return sections.find(s => s.id === secId);
-            }
-            
-            function addItem(sectionId, subcatId) {
+            function addItem(headerId) {
+                if (!headers.length) {
+                    headers.push({ id: nextId('hdr'), title: '' });
+                }
+                const target = findHeader(headerId) || headers[headers.length - 1];
+                
                 items.push({
                     slNo: items.length + 1,
                     name: '',
@@ -2736,75 +2682,55 @@ Installation/delivery timelines are estimates and subject to weather conditions 
                     price: 0,
                     unit: 'Pcs',
                     total: 0,
-                    sectionId: sectionId || null,
-                    subcatId: subcatId || null
+                    headerId: target.id
                 });
+                
                 renderItems();
                 updateEstimatePreview();
             }
             
-            function addSection() {
-                const id = 'sec_' + (++structureIdCounter);
-                sections.push({ id: id, title: '', subcategories: [] });
+            function addHeader() {
+                const header = { id: nextId('hdr'), title: '' };
+                headers.push(header);
+                
+                // Give the new header one empty line item to start with
+                items.push({
+                    slNo: items.length + 1,
+                    name: '',
+                    hsnCode: '',
+                    qty: 1,
+                    price: 0,
+                    unit: 'Pcs',
+                    total: 0,
+                    headerId: header.id
+                });
+                
                 renderItems();
                 updateEstimatePreview();
-                const input = itemsContainer.querySelector(`.group-title-input[data-section-id="${id}"]:not([data-subcat-id])`);
+                
+                const input = itemsContainer.querySelector(`.group-title-input[data-header-id="${header.id}"]`);
                 if (input) input.focus();
             }
             
-            function addSubcategory(secId) {
-                const sec = findSection(secId);
-                if (!sec) return;
-                const id = 'sub_' + (++structureIdCounter);
-                sec.subcategories.push({ id: id, title: '' });
+            function deleteHeader(headerId) {
+                const header = findHeader(headerId);
+                if (!header) return;
+                
+                const headerItems = items.filter(item => item.headerId === headerId);
+                if (headerItems.length) {
+                    const label = (header.title || '').trim() || 'this header';
+                    const proceed = window.confirm(
+                        `Delete ${label} and its ${headerItems.length} line item(s)?`
+                    );
+                    if (!proceed) return;
+                }
+                
+                headers = headers.filter(h => h.id !== headerId);
+                items = items.filter(item => item.headerId !== headerId);
+                
                 renderItems();
                 updateEstimatePreview();
-                const input = itemsContainer.querySelector(`.group-title-input[data-subcat-id="${id}"]`);
-                if (input) input.focus();
-            }
-            
-            function deleteSection(secId) {
-                // Preserve line items: they are moved to the ungrouped list.
-                items.forEach(item => {
-                    if (item.sectionId === secId) {
-                        item.sectionId = null;
-                        item.subcatId = null;
-                    }
-                });
-                sections = sections.filter(s => s.id !== secId);
-                renderItems();
-                updateEstimatePreview();
-                showToast('info', 'Section Removed', 'Its line items were kept and moved to the ungrouped list.');
-            }
-            
-            function deleteSubcategory(secId, subId) {
-                const sec = findSection(secId);
-                if (!sec) return;
-                // Preserve line items: they stay in the section without a subcategory.
-                items.forEach(item => {
-                    if (item.sectionId === secId && item.subcatId === subId) {
-                        item.subcatId = null;
-                    }
-                });
-                sec.subcategories = sec.subcategories.filter(c => c.id !== subId);
-                renderItems();
-                updateEstimatePreview();
-                showToast('info', 'Subcategory Removed', 'Its line items were kept under the section.');
-            }
-            
-            function buildGroupOptionsHTML(item) {
-                let html = `<option value="" ${!item.sectionId ? 'selected' : ''}>— No group —</option>`;
-                sections.forEach(sec => {
-                    const secLabel = (sec.title || '').trim() || 'Untitled Section';
-                    const secSelected = item.sectionId === sec.id && !item.subcatId;
-                    html += `<option value="${sec.id}" ${secSelected ? 'selected' : ''}>${escapeHtml(secLabel)}</option>`;
-                    sec.subcategories.forEach(sub => {
-                        const subLabel = (sub.title || '').trim() || 'Untitled';
-                        const selected = item.sectionId === sec.id && item.subcatId === sub.id;
-                        html += `<option value="${sec.id}::${sub.id}" ${selected ? 'selected' : ''}>↳ ${escapeHtml(secLabel)} › ${escapeHtml(subLabel)}</option>`;
-                    });
-                });
-                return html;
+                showToast('info', 'Header Removed', 'The header and its line items were removed.');
             }
             
             function createItemRow(item) {
@@ -2818,133 +2744,114 @@ Installation/delivery timelines are estimates and subject to weather conditions 
                     <td><input type="number" class="item-price" value="${item.price}" placeholder="Rate" min="0" step="0.01"></td>
                     <td><input type="text" class="item-unit" value="${item.unit}" placeholder="Unit"></td>
                     <td><input type="text" class="item-total" value="${formatCurrency(item.total, true)}" readonly></td>
-                    <td>
-                        <select class="item-group" aria-label="Section / subcategory">
-                            ${buildGroupOptionsHTML(item)}
-                        </select>
-                    </td>
                     <td class="text-center">
-                        ${items.length > 1 ? `<button type="button" class="item-action-btn" data-index="${index}" aria-label="Delete item">
+                        <button type="button" class="item-action-btn" data-index="${index}" aria-label="Delete item">
                             <i class="fas fa-trash"></i>
-                        </button>` : ''}
+                        </button>
                     </td>
                 `;
                 return row;
             }
             
-            function createSectionHeaderRow(sec) {
+            function createHeaderRow(header) {
                 const tr = document.createElement('tr');
                 tr.className = 'group-row';
                 tr.innerHTML = `
-                    <td colspan="9">
+                    <td colspan="8">
                         <div class="group-header-content">
                             <i class="fas fa-layer-group" style="color: var(--primary-color);"></i>
-                            <input type="text" class="group-title-input" data-section-id="${sec.id}" value="${escapeHtml(sec.title || '')}" placeholder="Section header (optional) — e.g., Living Room" aria-label="Section title">
-                            <button type="button" class="group-btn" data-group-action="add-section-item" data-section-id="${sec.id}"><i class="fas fa-plus"></i> Item</button>
-                            <button type="button" class="group-btn" data-group-action="add-subcategory" data-section-id="${sec.id}"><i class="fas fa-plus"></i> Subcategory</button>
-                            <button type="button" class="group-btn danger" data-group-action="delete-section" data-section-id="${sec.id}" aria-label="Delete section"><i class="fas fa-trash"></i></button>
+                            <input type="text" class="group-title-input" data-header-id="${header.id}" value="${escapeHtml(header.title || '')}" placeholder="Header title — e.g., Living Room / Carpentry Work" aria-label="Header title">
+                            <button type="button" class="group-btn" data-header-action="add-item" data-header-id="${header.id}"><i class="fas fa-plus"></i> Item</button>
+                            <button type="button" class="group-btn danger" data-header-action="delete-header" data-header-id="${header.id}" aria-label="Delete header"><i class="fas fa-trash"></i></button>
                         </div>
                     </td>
                 `;
                 return tr;
             }
             
-            function createSubcategoryHeaderRow(sec, sub) {
-                const tr = document.createElement('tr');
-                tr.className = 'subgroup-row';
-                tr.innerHTML = `
-                    <td colspan="9">
-                        <div class="group-header-content">
-                            <i class="fas fa-level-down-alt" style="color: var(--accent-color);"></i>
-                            <input type="text" class="group-title-input" data-section-id="${sec.id}" data-subcat-id="${sub.id}" value="${escapeHtml(sub.title || '')}" placeholder="Subcategory (optional) — e.g., Sofa & Seating" aria-label="Subcategory title">
-                            <button type="button" class="group-btn" data-group-action="add-subcat-item" data-section-id="${sec.id}" data-subcat-id="${sub.id}"><i class="fas fa-plus"></i> Item</button>
-                            <button type="button" class="group-btn danger" data-group-action="delete-subcategory" data-section-id="${sec.id}" data-subcat-id="${sub.id}" aria-label="Delete subcategory"><i class="fas fa-trash"></i></button>
-                        </div>
-                    </td>
-                `;
-                return tr;
-            }
-            
-            function createEditorSubtotalRow(scope, secId, subId, amount) {
+            function createEditorSubtotalRow(headerId, amount) {
                 const tr = document.createElement('tr');
                 tr.className = 'subtotal-row';
-                tr.setAttribute('data-subtotal-scope', scope);
-                tr.setAttribute('data-section-id', secId);
-                if (subId) tr.setAttribute('data-subcat-id', subId);
+                tr.setAttribute('data-header-id', headerId);
                 tr.innerHTML = `
                     <td colspan="6" class="subtotal-label">Subtotal</td>
                     <td class="subtotal-value text-right">₹${formatCurrency(amount, true)}</td>
                     <td></td>
+                `;
+                return tr;
+            }
+            
+            function createEditorGrandTotalRow(amount) {
+                const tr = document.createElement('tr');
+                tr.className = 'grand-total-row';
+                tr.innerHTML = `
+                    <td colspan="6" class="subtotal-label">Grand Total</td>
+                    <td class="subtotal-value text-right">₹${formatCurrency(amount, true)}</td>
                     <td></td>
                 `;
                 return tr;
             }
             
+            // Recalculates every header subtotal and the grand total live
             function updateEditorSubtotals() {
                 itemsContainer.querySelectorAll('tr.subtotal-row').forEach(tr => {
-                    const scope = tr.getAttribute('data-subtotal-scope');
-                    const secId = tr.getAttribute('data-section-id');
-                    const subId = tr.getAttribute('data-subcat-id');
-                    const sum = scope === 'subcat'
-                        ? items.filter(i => i.sectionId === secId && i.subcatId === subId).reduce((s, i) => s + i.total, 0)
-                        : items.filter(i => i.sectionId === secId).reduce((s, i) => s + i.total, 0);
+                    const headerId = tr.getAttribute('data-header-id');
+                    const sum = items
+                        .filter(item => item.headerId === headerId)
+                        .reduce((total, item) => total + item.total, 0);
                     const valueEl = tr.querySelector('.subtotal-value');
                     if (valueEl) valueEl.textContent = '₹' + formatCurrency(sum, true);
                 });
+                
+                const grandRow = itemsContainer.querySelector('tr.grand-total-row');
+                if (grandRow) {
+                    const grand = items.reduce((total, item) => total + item.total, 0);
+                    const valueEl = grandRow.querySelector('.subtotal-value');
+                    if (valueEl) valueEl.textContent = '₹' + formatCurrency(grand, true);
+                }
             }
             
-            // Render items in editor (flat items + optional sections/subcategories)
+            // Render items in editor (headers → line items → subtotal → grand total)
             function renderItems() {
                 normalizeStructure();
                 itemsContainer.innerHTML = '';
                 
-                // 1) Ungrouped (flat) items — original behaviour preserved
-                items.filter(item => !item.sectionId).forEach(item => {
-                    itemsContainer.appendChild(createItemRow(item));
-                });
+                if (!headers.length) {
+                    const tr = document.createElement('tr');
+                    tr.innerHTML = `<td colspan="8" class="text-center empty-state" style="padding: 14px;">No headers yet. Click “Add Header” to create a group, or “Add Line Item” to begin.</td>`;
+                    itemsContainer.appendChild(tr);
+                    return;
+                }
                 
-                // 2) Optional sections with optional subcategories
-                sections.forEach(sec => {
-                    itemsContainer.appendChild(createSectionHeaderRow(sec));
+                headers.forEach(header => {
+                    itemsContainer.appendChild(createHeaderRow(header));
                     
-                    // Direct section items (no subcategory)
-                    items.filter(item => item.sectionId === sec.id && !item.subcatId).forEach(item => {
+                    const headerItems = items.filter(item => item.headerId === header.id);
+                    headerItems.forEach(item => {
                         itemsContainer.appendChild(createItemRow(item));
                     });
                     
-                    // Subcategories with their own items and subtotal
-                    sec.subcategories.forEach(sub => {
-                        itemsContainer.appendChild(createSubcategoryHeaderRow(sec, sub));
-                        
-                        const subcatItems = items.filter(item => item.sectionId === sec.id && item.subcatId === sub.id);
-                        subcatItems.forEach(item => {
-                            itemsContainer.appendChild(createItemRow(item));
-                        });
-                        
-                        const subcatTotal = subcatItems.reduce((sum, item) => sum + item.total, 0);
-                        itemsContainer.appendChild(createEditorSubtotalRow('subcat', sec.id, sub.id, subcatTotal));
-                    });
-                    
-                    // Section subtotal (includes all subcategories)
-                    const sectionTotal = items.filter(item => item.sectionId === sec.id).reduce((sum, item) => sum + item.total, 0);
-                    itemsContainer.appendChild(createEditorSubtotalRow('section', sec.id, null, sectionTotal));
+                    const subtotal = headerItems.reduce((sum, item) => sum + item.total, 0);
+                    itemsContainer.appendChild(createEditorSubtotalRow(header.id, subtotal));
                 });
                 
+                const grandTotal = items.reduce((sum, item) => sum + item.total, 0);
+                itemsContainer.appendChild(createEditorGrandTotalRow(grandTotal));
+                
                 attachItemRowListeners();
-                attachGroupListeners();
+                attachHeaderListeners();
             }
             
             function attachItemRowListeners() {
-                // Delete buttons
+                // Delete item buttons
                 itemsContainer.querySelectorAll('.item-action-btn').forEach(button => {
                     button.addEventListener('click', function() {
-                        const index = parseInt(this.getAttribute('data-index'));
-                        if (items.length > 1) {
-                            items.splice(index, 1);
-                            items.forEach((item, idx) => item.slNo = idx + 1);
-                            renderItems();
-                            updateEstimatePreview();
-                        }
+                        const index = parseInt(this.getAttribute('data-index'), 10);
+                        if (isNaN(index) || !items[index]) return;
+                        
+                        items.splice(index, 1);
+                        renderItems();
+                        updateEstimatePreview();
                     });
                 });
                 
@@ -2957,7 +2864,9 @@ Installation/delivery timelines are estimates and subject to weather conditions 
                         const total = qty * price;
                         row.querySelector('.item-total').value = formatCurrency(total, true);
                         
-                        const sno = parseInt(row.querySelector('.item-sno').value) - 1;
+                        const sno = parseInt(row.querySelector('.item-sno').value, 10) - 1;
+                        if (isNaN(sno) || !items[sno]) return;
+                        
                         items[sno].qty = qty;
                         items[sno].price = price;
                         items[sno].total = total;
@@ -2975,7 +2884,8 @@ Installation/delivery timelines are estimates and subject to weather conditions 
                 itemsContainer.querySelectorAll('.item-name, .item-hsn, .item-unit').forEach(input => {
                     input.addEventListener('input', function() {
                         const row = this.closest('tr');
-                        const sno = parseInt(row.querySelector('.item-sno').value) - 1;
+                        const sno = parseInt(row.querySelector('.item-sno').value, 10) - 1;
+                        if (isNaN(sno) || !items[sno]) return;
                         
                         if (this.classList.contains('item-name')) {
                             items[sno].name = this.value;
@@ -2988,64 +2898,27 @@ Installation/delivery timelines are estimates and subject to weather conditions 
                         updateEstimatePreview();
                     });
                 });
-                
-                // Group assignment (Section / Subcategory) per line item
-                itemsContainer.querySelectorAll('.item-group').forEach(select => {
-                    select.addEventListener('change', function() {
-                        const row = this.closest('tr');
-                        const index = parseInt(row.querySelector('.item-sno').value) - 1;
-                        const value = this.value;
-                        
-                        if (!value) {
-                            items[index].sectionId = null;
-                            items[index].subcatId = null;
-                        } else if (value.indexOf('::') !== -1) {
-                            const parts = value.split('::');
-                            items[index].sectionId = parts[0];
-                            items[index].subcatId = parts[1];
-                        } else {
-                            items[index].sectionId = value;
-                            items[index].subcatId = null;
-                        }
-                        
-                        renderItems();
-                        updateEstimatePreview();
-                    });
-                });
             }
             
-            function attachGroupListeners() {
-                // Section / subcategory title inputs
-                itemsContainer.querySelectorAll('.group-title-input').forEach(input => {
+            function attachHeaderListeners() {
+                // Header title inputs
+                itemsContainer.querySelectorAll('.group-title-input[data-header-id]').forEach(input => {
                     input.addEventListener('input', function() {
-                        const secId = this.getAttribute('data-section-id');
-                        const subId = this.getAttribute('data-subcat-id');
-                        const sec = findSection(secId);
-                        if (!sec) return;
-                        
-                        if (subId) {
-                            const sub = sec.subcategories.find(c => c.id === subId);
-                            if (sub) sub.title = this.value;
-                        } else {
-                            sec.title = this.value;
-                        }
-                        
+                        const header = findHeader(this.getAttribute('data-header-id'));
+                        if (!header) return;
+                        header.title = this.value;
                         updateEstimatePreview();
                     });
                 });
                 
-                // Section / subcategory action buttons
-                itemsContainer.querySelectorAll('[data-group-action]').forEach(btn => {
+                // Header action buttons
+                itemsContainer.querySelectorAll('[data-header-action]').forEach(btn => {
                     btn.addEventListener('click', function() {
-                        const action = this.getAttribute('data-group-action');
-                        const secId = this.getAttribute('data-section-id');
-                        const subId = this.getAttribute('data-subcat-id');
+                        const action = this.getAttribute('data-header-action');
+                        const headerId = this.getAttribute('data-header-id');
                         
-                        if (action === 'add-section-item') addItem(secId, null);
-                        else if (action === 'add-subcategory') addSubcategory(secId);
-                        else if (action === 'delete-section') deleteSection(secId);
-                        else if (action === 'add-subcat-item') addItem(secId, subId);
-                        else if (action === 'delete-subcategory') deleteSubcategory(secId, subId);
+                        if (action === 'add-item') addItem(headerId);
+                        else if (action === 'delete-header') deleteHeader(headerId);
                     });
                 });
             }
@@ -3068,60 +2941,46 @@ Installation/delivery timelines are estimates and subject to weather conditions 
                 `;
             }
             
-            // Builds the grouped table body. Both the live preview and the
-            // print/PDF output use this so calculations stay identical.
+            // Builds the grouped table body: every header followed by its line
+            // items and a subtotal, then a grand total row.
+            // Both the live preview and the print/PDF output use this function
+            // so all calculations stay identical.
             function buildItemsTableBodyHTML(emptyHTML) {
-                const visibleItems = items.filter(item => !(item.name.trim() === '' && item.total === 0));
+                const visibleItems = items.filter(item => !(String(item.name || '').trim() === '' && item.total === 0));
                 if (!visibleItems.length) return emptyHTML;
                 
                 let html = '';
+                let grandTotal = 0;
                 
-                // Ungrouped / flat items (original behaviour)
-                visibleItems.filter(item => !item.sectionId).forEach(item => {
-                    html += buildItemRowHTML(item);
-                });
-                
-                // Optional sections and subcategories
-                sections.forEach(sec => {
-                    const sectionItems = visibleItems.filter(item => item.sectionId === sec.id);
-                    if (!sectionItems.length) return;
+                headers.forEach(header => {
+                    const headerItems = visibleItems.filter(item => item.headerId === header.id);
+                    if (!headerItems.length) return;
                     
-                    const sectionTitle = (sec.title || '').trim();
+                    const title = (header.title || '').trim() || 'Section';
+                    html += `<tr class="est-group-row"><td colspan="7">${escapeHtml(title)}</td></tr>`;
                     
-                    if (sectionTitle) {
-                        html += `<tr class="est-group-row"><td colspan="7">${escapeHtml(sectionTitle)}</td></tr>`;
-                    }
-                    
-                    sectionItems.filter(item => !item.subcatId).forEach(item => {
+                    headerItems.forEach(item => {
                         html += buildItemRowHTML(item);
                     });
                     
-                    let hasSubcategoryContent = false;
+                    const subtotal = headerItems.reduce((sum, item) => sum + item.total, 0);
+                    grandTotal += subtotal;
                     
-                    sec.subcategories.forEach(sub => {
-                        const subcatItems = sectionItems.filter(item => item.subcatId === sub.id);
-                        if (!subcatItems.length) return;
-                        
-                        hasSubcategoryContent = true;
-                        const subcatTitle = (sub.title || '').trim();
-                        
-                        html += `<tr class="est-subgroup-row"><td colspan="7">${escapeHtml(subcatTitle || 'Items')}</td></tr>`;
-                        
-                        subcatItems.forEach(item => {
-                            html += buildItemRowHTML(item);
-                        });
-                        
-                        const subcatTotal = subcatItems.reduce((sum, item) => sum + item.total, 0);
-                        html += `<tr class="est-subtotal-row"><td colspan="6" class="text-right">Subcategory Subtotal</td><td class="text-right">${formatCurrency(subcatTotal, true)}</td></tr>`;
-                    });
-                    
-                    if (sectionTitle || hasSubcategoryContent) {
-                        const sectionTotal = sectionItems.reduce((sum, item) => sum + item.total, 0);
-                        html += `<tr class="est-subtotal-row est-section-total-row"><td colspan="6" class="text-right">Section Subtotal</td><td class="text-right">${formatCurrency(sectionTotal, true)}</td></tr>`;
-                    }
+                    html += `<tr class="est-subtotal-row"><td colspan="6" class="text-right">Subtotal</td><td class="text-right">${formatCurrency(subtotal, true)}</td></tr>`;
                 });
                 
-                return html || emptyHTML;
+                // Safety net: any line item without a valid header is still shown
+                const knownHeaderIds = new Set(headers.map(h => h.id));
+                visibleItems.filter(item => !knownHeaderIds.has(item.headerId)).forEach(item => {
+                    html += buildItemRowHTML(item);
+                    grandTotal += item.total;
+                });
+                
+                if (!html) return emptyHTML;
+                
+                html += `<tr class="est-grand-total-row"><td colspan="6" class="text-right">Grand Total</td><td class="text-right">₹${formatCurrency(grandTotal, true)}</td></tr>`;
+                
+                return html;
             }
             
             // Render items in preview
@@ -3160,12 +3019,11 @@ Installation/delivery timelines are estimates and subject to weather conditions 
                 const clientPhone = document.getElementById('clientPhone').value;
                 
                 const clientGstContainer = document.getElementById('previewClientGst');
-                if (clientGst.trim()) {
-                    document.getElementById('previewClientGstNumber').textContent = clientGst;
-                    clientGstContainer.style.display = 'block';
-                } else {
-                    clientGstContainer.style.display = 'none';
+                if (clientGstContainer) {
+                    clientGstContainer.style.display = clientGst.trim() ? 'block' : 'none';
                 }
+                const clientGstNumber = document.getElementById('previewClientGstNumber');
+                if (clientGstNumber) clientGstNumber.textContent = clientGst;
                 
                 if (clientName.trim() || clientAddress.trim()) {
                     let clientHTML = '';
@@ -3175,10 +3033,8 @@ Installation/delivery timelines are estimates and subject to weather conditions 
                     
                     document.getElementById('previewClient').innerHTML = clientHTML + 
                         (clientGst.trim() ? `<div style="margin-top: 6px; padding-top: 6px; border-top: 1px dashed var(--accent-color);">
-                            <strong>GSTIN:</strong> <span id="previewClientGstNumber">${clientGst}</span>
+                            <strong>GSTIN:</strong> <span>${clientGst}</span>
                         </div>` : '');
-                    
-                    document.getElementById('previewClient').querySelectorAll('.empty-state').forEach(el => el.remove());
                 } else {
                     document.getElementById('previewClient').innerHTML = '<div class="empty-state">[Client Information]</div>';
                 }
@@ -3187,15 +3043,14 @@ Installation/delivery timelines are estimates and subject to weather conditions 
                 const projectLocation = document.getElementById('projectLocation').value;
                 if (projectLocation.trim()) {
                     document.getElementById('previewProjectLocation').innerHTML = projectLocation.replace(/\n/g, '<br>');
-                    document.getElementById('previewProjectLocation').querySelectorAll('.empty-state').forEach(el => el.remove());
                 } else {
                     document.getElementById('previewProjectLocation').innerHTML = '<div class="empty-state">[Project/Site Location]</div>';
                 }
                 
-                // Update items
+                // Update items (headers, line items, subtotals, grand total)
                 renderPreviewItems();
                 
-                // Calculate totals — CGST, SGST, IGST are now independent
+                // Calculate totals — CGST, SGST, IGST are independent
                 const taxableValue = items.reduce((sum, item) => sum + item.total, 0);
                 const cgstRate = parseFloat(document.getElementById('cgstRate').value) || 0;
                 const sgstRate = parseFloat(document.getElementById('sgstRate').value) || 0;
@@ -3225,18 +3080,10 @@ Installation/delivery timelines are estimates and subject to weather conditions 
                 const includeTerms = document.getElementById('includeTerms').checked;
                 const termsContent = document.getElementById('termsContent').value;
                 
-                // Show/hide terms section
                 if (includeTerms && termsContent.trim()) {
                     previewTermsSection.style.display = 'block';
-                    // Format terms content with line breaks
                     const formattedTerms = termsContent.replace(/\n/g, '</li><li>');
                     previewTermsContent.innerHTML = `<ul><li>${formattedTerms}</li></ul>`;
-                    
-                    // Update advance percentage in terms if present
-                    const advanceText = document.getElementById('previewAdvanceText');
-                    if (advanceText) {
-                        advanceText.textContent = advancePercentage + '%';
-                    }
                 } else {
                     previewTermsSection.style.display = 'none';
                 }
@@ -3253,32 +3100,13 @@ Installation/delivery timelines are estimates and subject to weather conditions 
                 } else {
                     workDurationContainer.style.display = 'none';
                 }
-                
-                // Update special notes
-                const specialNotes = document.getElementById('specialNotes').value;
-                const specialNotesContainer = document.getElementById('previewSpecialNotes');
-                if (specialNotes.trim()) {
-                    // Create special notes div if it doesn't exist
-                    if (!specialNotesContainer) {
-                        const termsContentDiv = previewTermsContent;
-                        const specialNotesDiv = document.createElement('div');
-                        specialNotesDiv.id = 'previewSpecialNotes';
-                        specialNotesDiv.style.display = 'block';
-                        specialNotesDiv.style.marginTop = '10px';
-                        specialNotesDiv.style.paddingTop = '10px';
-                        specialNotesDiv.style.borderTop = '1px dashed var(--border-color)';
-                        specialNotesDiv.innerHTML = `<strong>Special Notes:</strong> <span id="previewSpecialNotesContent"></span>`;
-                        termsContentDiv.appendChild(specialNotesDiv);
-                    }
-                    document.getElementById('previewSpecialNotesContent').textContent = specialNotes;
-                } else if (specialNotesContainer) {
-                    specialNotesContainer.style.display = 'none';
-                }
             }
             
-            // Generate print preview HTML with premium branding
+            /* ============================================================
+               PRINT / PDF OUTPUT
+               ============================================================ */
+            
             function generatePrintPreviewHTML() {
-                const currentYear = new Date().getFullYear();
                 const estimateNo = document.getElementById('estimateNo').value;
                 const estimateDate = document.getElementById('estimateDate').value;
                 const validUntil = document.getElementById('validUntil').value;
@@ -3298,497 +3126,204 @@ Installation/delivery timelines are estimates and subject to weather conditions 
                 const includeTerms = document.getElementById('includeTerms').checked;
                 const termsContent = document.getElementById('termsContent').value;
                 
-                // Calculate totals — CGST, SGST, IGST are independent
                 const taxableValue = items.reduce((sum, item) => sum + item.total, 0);
                 const cgstAmount = (taxableValue * cgstRate) / 100;
                 const sgstAmount = (taxableValue * sgstRate) / 100;
                 const igstAmount = (taxableValue * igstRate) / 100;
                 const totalAmount = taxableValue + cgstAmount + sgstAmount + igstAmount + roundOff;
                 const advanceAmount = (totalAmount * advancePercentage) / 100;
+                const amountInWords = numberToWords(Math.round(totalAmount));
                 
-                // Generate items HTML (grouped when sections/subcategories exist)
-                const itemsHTML = buildItemsTableBodyHTML('<tr><td colspan="7" class="text-center">[No items added]</td></tr>');
-                
-                // Client info
                 let clientHTML = '';
-                if (clientName.trim()) clientHTML += clientName + '<br>';
-                if (clientAddress.trim()) clientHTML += clientAddress.replace(/\n/g, '<br>');
-                if (clientPhone.trim()) clientHTML += '<br>PHONE: ' + clientPhone;
-                if (clientGst.trim()) clientHTML += '<br><strong>GSTIN:</strong> ' + clientGst;
-                
-                // Status badge style
-                let statusStyle = '';
-                switch(status) {
-                    case 'sent': statusStyle = 'status-sent'; break;
-                    case 'accepted': statusStyle = 'status-accepted'; break;
-                    case 'expired': statusStyle = 'status-expired'; break;
-                    default: statusStyle = 'status-draft';
+                if (clientName.trim()) clientHTML += `<strong>${escapeHtml(clientName)}</strong><br>`;
+                if (clientAddress.trim()) clientHTML += escapeHtml(clientAddress).replace(/\n/g, '<br>');
+                if (clientPhone.trim()) clientHTML += `${clientAddress.trim() ? '<br>' : ''}PHONE: ${escapeHtml(clientPhone)}`;
+                if (clientGst.trim()) {
+                    clientHTML += `<div style="margin-top:6px;padding-top:6px;border-top:1px dashed #d4a574;"><strong>GSTIN:</strong> ${escapeHtml(clientGst)}</div>`;
                 }
+                if (!clientHTML) clientHTML = '<span class="empty-state">[Client Information]</span>';
                 
-                // Generate terms HTML if included
-                let termsHTML = '';
-                if (includeTerms && termsContent.trim()) {
-                    const formattedTerms = termsContent.replace(/\n/g, '</li><li>');
-                    termsHTML = `
-                        <div style="margin-top: 35px; padding: 20px; background: linear-gradient(to right, #fcfaf7, #f9f5f0); border-radius: 8px; border-left: 4px solid #d4a574; position: relative; z-index: 1; box-shadow: 0 2px 8px rgba(139, 69, 19, 0.05);">
-                            <strong style="color: #5a3921; font-size: 15px; display: flex; align-items: center; gap: 10px; margin-bottom: 12px;">
-                                <i class="fas fa-file-contract" style="color: #8B4513;"></i> Terms & Conditions
-                            </strong>
-                            <div style="color: #5a3921; line-height: 1.6; font-size: 12px;">
-                                <ul style="padding-left: 20px; margin-bottom: 15px; list-style-type: square;">
-                                    <li>${formattedTerms}</li>
-                                </ul>
-                                ${specialNotes.trim() ? `
-                                    <div style="margin-top: 15px; padding-top: 15px; border-top: 1.5px dashed #e0d6c8;">
-                                        <strong style="color: #5a3921;">Special Notes:</strong> ${specialNotes}
-                                    </div>
-                                ` : ''}
-                            </div>
-                        </div>
-                    `;
-                } else if (specialNotes.trim()) {
-                    // Show only special notes if terms are not included
-                    termsHTML = `
-                        <div style="margin-top: 35px; padding: 20px; background: linear-gradient(to right, #fcfaf7, #f9f5f0); border-radius: 8px; border-left: 4px solid #d4a574; position: relative; z-index: 1; box-shadow: 0 2px 8px rgba(139, 69, 19, 0.05);">
-                            <div style="color: #5a3921; line-height: 1.6; font-size: 12px;">
-                                <div style="margin-top: 15px;">
-                                    <strong style="color: #5a3921;">Special Notes:</strong> ${specialNotes}
-                                </div>
-                            </div>
-                        </div>
-                    `;
-                }
+                const projectHTML = projectLocation.trim()
+                    ? escapeHtml(projectLocation).replace(/\n/g, '<br>')
+                    : '<span class="empty-state">[Project/Site Location]</span>';
+                
+                const itemsHTML = buildItemsTableBodyHTML(
+                    '<tr><td colspan="7" class="text-center empty-state">[No items added]</td></tr>'
+                );
+                
+                const logoHTML = logoDataUrl
+                    ? `<img src="${logoDataUrl}" alt="Urban Kutir" style="width:60px;height:60px;object-fit:contain;background:#fff;padding:3px;border:1px solid #e0d6c8;border-radius:6px;display:block;">`
+                    : `<div style="width:60px;height:60px;border-radius:6px;background:linear-gradient(135deg,#8B4513,#d4a574);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;">UK</div>`;
+                
+                const termsHTML = (includeTerms && termsContent.trim())
+                    ? `<div class="terms-section">
+                           <div class="terms-title"><i class="fas fa-file-contract"></i> Terms &amp; Conditions</div>
+                           <div class="terms-content"><ul>${termsContent.split('\n').filter(l => l.trim()).map(l => `<li>${escapeHtml(l)}</li>`).join('')}</ul></div>
+                       </div>`
+                    : '';
+                
+                const specialNotesHTML = specialNotes.trim()
+                    ? `<div class="validity-box"><strong>Special Notes:</strong> ${escapeHtml(specialNotes).replace(/\n/g, '<br>')}</div>`
+                    : '';
+                
+                const workDurationHTML = workDuration.trim()
+                    ? `<div class="validity-box"><strong>Estimated Work Duration:</strong> ${escapeHtml(workDuration)}</div>`
+                    : '';
                 
                 return `
-                    <style>
-                        .print-content {
-                            font-family: 'Inter', sans-serif;
-                            color: #2c1810;
-                            line-height: 1.5;
-                            position: relative;
-                            min-height: 100vh;
-                        }
-                        
-                        .print-watermark {
-                            position: absolute;
-                            top: 50%;
-                            left: 50%;
-                            transform: translate(-50%, -50%) rotate(-30deg);
-                            opacity: 0.018;
-                            z-index: 0;
-                            pointer-events: none;
-                            width: 600px;
-                            height: 600px;
-                            background-size: contain;
-                            background-repeat: no-repeat;
-                            background-position: center;
-                            filter: grayscale(100%) brightness(1.1);
-                            ${logoDataUrl ? `background-image: url('${logoDataUrl}');` : 'background-color: rgba(139, 69, 19, 0.008);'}
-                        }
-                        
-                        .print-header {
-                            display: flex;
-                            justify-content: space-between;
-                            align-items: flex-start;
-                            margin-bottom: 30px;
-                            padding-bottom: 20px;
-                            border-bottom: 2px solid #d4a574;
-                            position: relative;
-                            z-index: 1;
-                        }
-                        
-                        .print-logo-container {
-                            display: flex;
-                            align-items: center;
-                            gap: 20px;
-                            margin-bottom: 15px;
-                        }
-                        
-                        .print-logo-img {
-                            width: 80px;
-                            height: 80px;
-                            object-fit: contain;
-                            border-radius: 8px;
-                            box-shadow: 0 4px 12px rgba(139, 69, 19, 0.1);
-                            border: 1px solid rgba(212, 165, 116, 0.3);
-                            padding: 5px;
-                            background: white;
-                        }
-                        
-                        .print-company-info h1 {
-                            color: #5a3921;
-                            font-size: 26px;
-                            margin-bottom: 5px;
-                            font-weight: 700;
-                            letter-spacing: -0.3px;
-                        }
-                        
-                        .print-meta {
-                            text-align: right;
-                            position: relative;
-                            z-index: 1;
-                        }
-                        
-                        .print-meta p {
-                            margin-bottom: 5px;
-                            font-size: 12px;
-                            color: #5a3921;
-                        }
-                        
-                        .print-addresses {
-                            display: flex;
-                            justify-content: space-between;
-                            margin-bottom: 25px;
-                            gap: 20px;
-                            position: relative;
-                            z-index: 1;
-                        }
-                        
-                        .print-address-box {
-                            flex: 1;
-                            background-color: #fcfaf7;
-                            padding: 18px;
-                            border-radius: 8px;
-                            border-left: 4px solid #d4a574;
-                            box-shadow: 0 2px 8px rgba(139, 69, 19, 0.05);
-                        }
-                        
-                        .print-table {
-                            width: 100%;
-                            border-collapse: collapse;
-                            margin: 25px 0;
-                            font-size: 11px;
-                            position: relative;
-                            z-index: 1;
-                            box-shadow: 0 2px 8px rgba(139, 69, 19, 0.05);
-                        }
-                        
-                        .print-table th {
-                            background-color: #f0e6d6;
-                            padding: 12px 15px;
-                            text-align: left;
-                            font-weight: 600;
-                            color: #5a3921;
-                            border-bottom: 2px solid #d4a574;
-                            border-top: 2px solid #d4a574;
-                            font-size: 11.5px;
-                        }
-                        
-                        .print-table td {
-                            padding: 10px 15px;
-                            border-bottom: 1px solid #f0e6d6;
-                        }
-                        
-                        .print-summary {
-                            width: 100%;
-                            max-width: 320px;
-                            margin-left: auto;
-                            margin-top: 30px;
-                            position: relative;
-                            z-index: 1;
-                            background-color: #fcfaf7;
-                            padding: 20px;
-                            border-radius: 8px;
-                            border: 1px solid #e0d6c8;
-                            box-shadow: 0 2px 8px rgba(139, 69, 19, 0.05);
-                        }
-                        
-                        .print-summary-row {
-                            display: flex;
-                            justify-content: space-between;
-                            padding: 8px 0;
-                            border-bottom: 1px dashed #e0d6c8;
-                        }
-                        
-                        .print-total {
-                            font-weight: 700;
-                            font-size: 16px;
-                            border-bottom: 2px solid #5a3921;
-                            padding-top: 12px;
-                            color: #5a3921;
-                        }
-                        
-                        .print-authorization {
-                            margin-top: 40px;
-                            padding-top: 30px;
-                            border-top: 2px solid #d4a574;
-                            display: flex;
-                            justify-content: space-between;
-                            align-items: flex-end;
-                            position: relative;
-                            z-index: 1;
-                        }
-                        
-                        .print-signature {
-                            text-align: center;
-                        }
-                        
-                        .print-signature-line {
-                            width: 220px;
-                            border-bottom: 1.5px solid #5a3921;
-                            margin: 0 auto 8px;
-                            padding-top: 50px;
-                        }
-                        
-                        .status-badge {
-                            display: inline-block;
-                            padding: 4px 10px;
-                            border-radius: 4px;
-                            font-size: 11px;
-                            font-weight: 600;
-                            margin-left: 8px;
-                            letter-spacing: 0.5px;
-                        }
-                        
-                        .status-draft {
-                            background-color: #fef3c7;
-                            color: #92400e;
-                            border: 1px solid #fcd34d;
-                        }
-                        
-                        .status-sent {
-                            background-color: #d1fae5;
-                            color: #065f46;
-                            border: 1px solid #a7f3d0;
-                        }
-                        
-                        .status-accepted {
-                            background-color: #dbeafe;
-                            color: #1e40af;
-                            border: 1px solid #93c5fd;
-                        }
-                        
-                        .status-expired {
-                            background-color: #f3f4f6;
-                            color: #6b7280;
-                            border: 1px solid #d1d5db;
-                        }
-                    </style>
-                    
-                    <div class="print-content">
-                        <div class="print-watermark"></div>
-                        
-                        <div class="print-header">
-                            <div>
-                                <div class="print-logo-container">
-                                    ${logoDataUrl ? `<img src="${logoDataUrl}" alt="Urban Kutir Logo" class="print-logo-img">` : ''}
-                                    <div>
-                                        <h1>Urban Kutir</h1>
-                                        <p style="color: #8B4513; font-size: 14px; margin-bottom: 8px; font-weight: 500; letter-spacing: 0.5px;">Premium Home Solutions & Interior Design</p>
-                                    </div>
-                                </div>
-                                <p style="font-size: 12px; color: #5a3921; line-height: 1.6;">
-                                    59 Kali Charan Gosh Road, Binayak Enclave, Block J2, Flat 308, Kolkata 700050, West Bengal<br>
-                                    <strong>GSTIN:</strong> 19AAHFU6863E1ZR<br>
-                                    <i class="fas fa-envelope" style="color: #8B4513;"></i> urbankutir@gmail.com | 
-                                    <i class="fas fa-phone" style="color: #8B4513;"></i> 9831859858
-                                </p>
+                <div class="estimate-header">
+                    <div style="display:flex;gap:12px;align-items:flex-start;">
+                        <div style="flex-shrink:0;">${logoHTML}</div>
+                        <div>
+                            <div class="estimate-title">ESTIMATE</div>
+                            <div class="address-content">
+                                <strong>Urban Kutir</strong><br>
+                                59 Kali Charan Gosh Road, Binayak Enclave, Block J2, Flat 308, Kolkata 700050<br>
+                                <div class="company-gst-box"><strong>GSTIN:</strong> 19AAHFU6863E1ZR</div><br>
+                                <i class="fas fa-envelope"></i> urbankutir@gmail.com |
+                                <i class="fas fa-phone"></i> 9831859858
                             </div>
-                            <div class="print-meta">
-                                <p><strong>ESTIMATE NO:</strong> ${estimateNo || 'EST-XXXX'}</p>
-                                <p><strong>DATE:</strong> ${estimateDate ? formatDate(estimateDate) : formatDate(formattedToday)}</p>
-                                <p><strong>VALID UNTIL:</strong> ${validUntil ? formatDate(validUntil) : formatDate(formattedValidUntil)}</p>
-                                <p><strong>STATUS:</strong> <span class="status-badge ${statusStyle}">${status.toUpperCase()}</span></p>
-                            </div>
-                        </div>
-                        
-                        <div style="text-align: center; margin: 30px 0; position: relative; z-index: 1;">
-                            <h1 style="color: #5a3921; font-size: 32px; border-bottom: 3px solid #d4a574; padding-bottom: 12px; display: inline-block; font-weight: 700; letter-spacing: 1px;">ESTIMATE</h1>
-                        </div>
-                        
-                        <div class="print-addresses">
-                            <div class="print-address-box">
-                                <strong style="color: #5a3921; font-size: 15px; display: block; margin-bottom: 10px;">CLIENT DETAILS:</strong>
-                                <div style="margin-top: 8px; font-size: 12.5px; color: #5a3921; line-height: 1.6;">${clientHTML || '[Client Information]'}</div>
-                            </div>
-                            <div class="print-address-box">
-                                <strong style="color: #5a3921; font-size: 15px; display: block; margin-bottom: 10px;">PROJECT LOCATION:</strong>
-                                <div style="margin-top: 8px; font-size: 12.5px; color: #5a3921; line-height: 1.6;">${projectLocation.trim() ? projectLocation.replace(/\n/g, '<br>') : '[Project/Site Location]'}</div>
-                            </div>
-                        </div>
-                        
-                        <div style="background: linear-gradient(to right, #fff8f0, #fff0e0); border: 1px solid #f0d6b8; border-radius: 8px; padding: 15px 18px; margin-bottom: 25px; font-size: 12.5px; color: #5a3921; position: relative; z-index: 1; box-shadow: 0 2px 8px rgba(139, 69, 19, 0.05);">
-                            <strong style="color: #5a3921;">NOTE:</strong> This estimate is valid until <strong>${validUntil ? formatDate(validUntil) : formatDate(formattedValidUntil)}</strong>. 
-                            Prices are subject to change based on market rates of materials at the time of order confirmation.
-                        </div>
-                        
-                        <table class="print-table">
-                            <thead>
-                                <tr>
-                                    <th class="text-center" width="45">SL No</th>
-                                    <th>Description of Work/Materials</th>
-                                    <th class="text-center" width="85">HSN/SAC</th>
-                                    <th class="text-center" width="65">Qty</th>
-                                    <th class="text-right" width="85">Rate (₹)</th>
-                                    <th class="text-center" width="65">Unit</th>
-                                    <th class="text-right" width="95">Amount (₹)</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                ${itemsHTML}
-                            </tbody>
-                        </table>
-                        
-                        <div class="print-summary">
-                            <div class="print-summary-row">
-                                <span>Total Estimate Value</span>
-                                <span>${formatCurrency(taxableValue, true)}</span>
-                            </div>
-                            <div class="print-summary-row">
-                                <span>CGST ${cgstRate}%</span>
-                                <span>${formatCurrency(cgstAmount, true)}</span>
-                            </div>
-                            <div class="print-summary-row">
-                                <span>SGST ${sgstRate}%</span>
-                                <span>${formatCurrency(sgstAmount, true)}</span>
-                            </div>
-                            <div class="print-summary-row">
-                                <span>IGST ${igstRate}%</span>
-                                <span>${formatCurrency(igstAmount, true)}</span>
-                            </div>
-                            <div class="print-summary-row">
-                                <span>Round Off</span>
-                                <span>${formatCurrency(roundOff, true)}</span>
-                            </div>
-                            <div class="print-summary-row print-total">
-                                <span>TOTAL ESTIMATE</span>
-                                <span>₹${formatCurrency(totalAmount, true)}</span>
-                            </div>
-                            <div class="print-summary-row" style="border-bottom: none; padding-top: 12px; margin-top: 8px; background-color: #f0e6d6; padding: 8px 12px; border-radius: 4px;">
-                                <span style="font-weight: 600;">Advance Required (${advancePercentage}%)</span>
-                                <span style="font-weight: 600;">₹${formatCurrency(advanceAmount, true)}</span>
-                            </div>
-                        </div>
-                        
-                        ${workDuration.trim() ? `
-                            <div style="margin-top: 20px; font-size: 12.5px; padding: 12px 15px; background: linear-gradient(to right, #fcfaf7, #f9f5f0); border-radius: 6px; border-left: 4px solid #d4a574; position: relative; z-index: 1; box-shadow: 0 2px 8px rgba(139, 69, 19, 0.05);">
-                                <strong style="color: #5a3921;">Estimated Work Duration:</strong> ${workDuration}
-                            </div>
-                        ` : ''}
-                        
-                        ${termsHTML}
-                        
-                        <div class="print-authorization">
-                            <div style="flex: 1;">
-                                <p style="font-size: 12px; color: #5a3921; margin-bottom: 8px;"><strong>Payment Terms:</strong> ${advancePercentage}% advance, ${100 - advancePercentage}% on completion</p>
-                                <p style="font-size: 12px; color: #5a3921; margin-bottom: 8px;"><strong>Delivery/Installation:</strong> Subject to advance payment and material availability</p>
-                                <p style="font-size: 12px; color: #5a3921; margin-bottom: 8px;"><strong>Bank Details:</strong> HDFC Bank | A/C: 50200081380174 | IFSC: HDFC0008949 | Branch: Bowbazar</p>
-                                <p style="font-size: 12px; color: #5a3921;"><strong>PAN:</strong> AAHFU6863E</p>
-                            </div>
-                            <div class="print-signature">
-                                <div class="print-signature-line"></div>
-                                <div style="font-weight: 700; color: #5a3921; font-size: 15px; margin-top: 5px;">Doel Pathak</div>
-                                <div style="color: #8B4513; font-size: 12.5px; font-weight: 500;">Authorized Signatory</div>
-                                <div style="color: #8B4513; font-size: 12.5px; font-weight: 500;">Urban Kutir</div>
-                            </div>
-                        </div>
-                        
-                        <div style="text-align: center; margin-top: 50px; padding-top: 25px; border-top: 1.5px solid #f0e6d6; font-size: 11px; color: #8B4513; position: relative; z-index: 1;">
-                            <p style="font-weight: 500;">This is a quotation/estimate and not a tax invoice. Tax invoice will be issued upon order confirmation and payment.</p>
-                            <p style="margin-top: 10px;">Subject to Kolkata Jurisdiction | E. & O.E.</p>
-                            <p style="margin-top: 15px; font-size: 10px; color: #666; font-style: italic; max-width: 600px; margin-left: auto; margin-right: auto;">
-                                This document complies with Indian tax regulations and legal requirements for business quotations. 
-                                Urban Kutir is registered under GST with GSTIN 19AAHFU6863E1ZR. &copy; ${currentYear}
-                            </p>
                         </div>
                     </div>
+                    <div class="estimate-meta">
+                        <p><strong>ESTIMATE NO:</strong> ${escapeHtml(estimateNo) || '[Estimate Number]'}</p>
+                        <p><strong>DATE:</strong> ${estimateDate ? formatDate(estimateDate) : '[Date]'}</p>
+                        <p><strong>VALID UNTIL:</strong> ${validUntil ? formatDate(validUntil) : '[Valid Until]'}</p>
+                        <p><strong>STATUS:</strong> <span class="status-badge status-${status}">${status.toUpperCase()}</span></p>
+                    </div>
+                </div>
+                
+                <div class="estimate-addresses">
+                    <div class="address-box">
+                        <div class="address-title">CLIENT DETAILS:</div>
+                        <div class="address-content">${clientHTML}</div>
+                    </div>
+                    <div class="address-box">
+                        <div class="address-title">PROJECT LOCATION:</div>
+                        <div class="address-content">${projectHTML}</div>
+                    </div>
+                </div>
+                
+                <div class="validity-box">
+                    <strong>Note:</strong> This estimate is valid until ${validUntil ? formatDate(validUntil) : '[Valid Until Date]'}.
+                    Prices are subject to change based on market rates of materials at the time of order confirmation.
+                </div>
+                
+                <table class="estimate-table">
+                    <thead>
+                        <tr>
+                            <th class="text-center" width="45">SL No</th>
+                            <th>Description of Work/Materials</th>
+                            <th class="text-center" width="85">HSN/SAC</th>
+                            <th class="text-center" width="65">Qty</th>
+                            <th class="text-right" width="85">Rate (₹)</th>
+                            <th class="text-center" width="65">Unit</th>
+                            <th class="text-right" width="95">Amount (₹)</th>
+                        </tr>
+                    </thead>
+                    <tbody>${itemsHTML}</tbody>
+                </table>
+                
+                <div class="estimate-summary">
+                    <div class="summary-row"><span>Total Estimate Value</span><span>${formatCurrency(taxableValue, true)}</span></div>
+                    <div class="summary-row"><span>CGST ${cgstRate}%</span><span>${formatCurrency(cgstAmount, true)}</span></div>
+                    <div class="summary-row"><span>SGST ${sgstRate}%</span><span>${formatCurrency(sgstAmount, true)}</span></div>
+                    <div class="summary-row"><span>IGST ${igstRate}%</span><span>${formatCurrency(igstAmount, true)}</span></div>
+                    <div class="summary-row"><span>Round Off</span><span>${formatCurrency(roundOff, true)}</span></div>
+                    <div class="summary-row total"><span>TOTAL ESTIMATE</span><span>₹${formatCurrency(totalAmount, true)}</span></div>
+                    <div class="summary-row" style="border-bottom:none;padding-top:8px;"><span>Advance Required (${advancePercentage}%)</span><span>₹${formatCurrency(advanceAmount, true)}</span></div>
+                </div>
+                
+                ${workDurationHTML}
+                ${termsHTML}
+                ${specialNotesHTML}
+                
+                <div class="authorization-section">
+                    <div style="flex:1;">
+                        <p><strong>Payment Terms:</strong> ${advancePercentage}% advance, ${100 - advancePercentage}% on completion</p>
+                        <p><strong>Delivery/Installation:</strong> Subject to advance payment and material availability</p>
+                        <p><strong>Bank Details:</strong> HDFC Bank | A/C: 50200081380174 | IFSC: HDFC0008949 | Branch: Bowbazar</p>
+                        <p><strong>PAN:</strong> AAHFU6863E</p>
+                    </div>
+                    <div class="signature-box">
+                        <div class="signature-line"></div>
+                        <div class="signature-name">Doel Pathak</div>
+                        <div class="signature-title">Authorized Signatory</div>
+                        <div class="signature-title">Urban Kutir</div>
+                    </div>
+                </div>
+                
+                <div class="estimate-footer">
+                    <p>This is a quotation/estimate and not a tax invoice. Tax invoice will be issued upon order confirmation and payment.</p>
+                    <p style="margin-top:10px;font-size:11px;">Amount in words: ${escapeHtml(amountInWords)} RUPEES ONLY</p>
+                    <p style="margin-top:10px;font-size:11px;">Subject to Kolkata Jurisdiction | E. &amp; O.E.</p>
+                </div>
                 `;
             }
             
-            // Show print preview
-            function showPrintPreview() {
-                const html = generatePrintPreviewHTML();
-                printPreviewContent.innerHTML = html;
-                printPreviewModal.classList.add('active');
-            }
-            
-            // Generate PDF
             async function generatePDF() {
-                const { jsPDF } = window.jspdf;
+                const source = document.getElementById('previewPanel');
+                if (!source) return;
                 
-                exportProgress.classList.add('active');
-                confirmExport.disabled = true;
+                if (!window.html2canvas || !window.jspdf) {
+                    showToast('error', 'PDF Library Unavailable', 'Using browser print instead.');
+                    window.print();
+                    return;
+                }
                 
                 try {
-                    // Ensure logo data URL is available
-                    if (!logoDataUrl) {
-                        await convertLogoToDataUrl();
-                    }
-                    
-                    const html = generatePrintPreviewHTML();
-                    
-                    // Create a temporary container
-                    const tempContainer = document.createElement('div');
-                    tempContainer.style.position = 'absolute';
-                    tempContainer.style.left = '-9999px';
-                    tempContainer.style.top = '0';
-                    tempContainer.style.width = '800px';
-                    tempContainer.style.padding = '20px';
-                    tempContainer.style.background = 'white';
-                    tempContainer.innerHTML = html;
-                    document.body.appendChild(tempContainer);
-                    
-                    // Wait for content to load
-                    await new Promise(resolve => setTimeout(resolve, 800));
-                    
-                    // Convert to canvas
-                    const canvas = await html2canvas(tempContainer, {
+                    const canvas = await html2canvas(source, {
                         scale: 2,
                         useCORS: true,
-                        logging: false,
                         backgroundColor: '#ffffff',
-                        width: 800,
-                        height: tempContainer.scrollHeight
+                        scrollX: 0,
+                        scrollY: -window.scrollY,
+                        windowWidth: document.documentElement.scrollWidth
                     });
                     
-                    // Remove temp container
-                    document.body.removeChild(tempContainer);
+                    const jsPDFCtor = window.jspdf.jsPDF;
+                    const pdf = new jsPDFCtor({ orientation: 'portrait', unit: 'mm', format: 'a4' });
                     
-                    // Create PDF
-                    const pdf = new jsPDF('p', 'mm', 'a4');
-                    const imgWidth = 210;
-                    const pageHeight = 297;
+                    const pageWidth = pdf.internal.pageSize.getWidth();
+                    const pageHeight = pdf.internal.pageSize.getHeight();
+                    const imgData = canvas.toDataURL('image/png');
+                    const imgWidth = pageWidth;
                     const imgHeight = (canvas.height * imgWidth) / canvas.width;
                     
                     let heightLeft = imgHeight;
                     let position = 0;
                     
-                    pdf.addImage(canvas, 'PNG', 0, position, imgWidth, imgHeight);
+                    pdf.addImage(imgData, 'PNG', 0, position, imgWidth, imgHeight);
                     heightLeft -= pageHeight;
                     
                     while (heightLeft > 0) {
                         position = heightLeft - imgHeight;
                         pdf.addPage();
-                        pdf.addImage(canvas, 'PNG', 0, position, imgWidth, imgHeight);
+                        pdf.addImage(imgData, 'PNG', 0, position, imgWidth, imgHeight);
                         heightLeft -= pageHeight;
                     }
                     
-                    const estimateNo = document.getElementById('estimateNo').value || 'Estimate';
-                    const safeName = estimateNo.replace(/[^a-zA-Z0-9-_]/g, '_');
-                    pdf.save('UrbanKutir_' + safeName + '.pdf');
+                    const safeNo = (document.getElementById('estimateNo').value || 'Draft')
+                        .replace(/[^a-zA-Z0-9\-_]/g, '_');
+                    pdf.save(`UrbanKutir_Estimate_${safeNo}.pdf`);
                     
-                    exportProgress.classList.remove('active');
-                    confirmExport.disabled = false;
-                    closeExportModalFn();
-                    showToast('success', 'PDF Downloaded', 'Your estimate PDF has been generated successfully.');
+                    showToast('success', 'PDF Downloaded', 'Your estimate has been saved as a PDF.');
                 } catch (error) {
-                    console.error('PDF generation error:', error);
-                    exportProgress.classList.remove('active');
-                    confirmExport.disabled = false;
-                    showToast('error', 'Export Failed', 'Unable to generate the PDF. Please try again.');
+                    console.error('PDF generation failed:', error);
+                    showToast('error', 'PDF Generation Failed', 'Please use the Print option and save as PDF.');
                 }
             }
             
             /* ============================================================
-               MODALS, EXPORT FLOW AND GLOBAL EVENT WIRING
+               EXPORT MODAL / PRINT PREVIEW
                ============================================================ */
             
             function openExportModal() {
-                exportModal.classList.add('active');
                 selectedExportType = null;
-                exportOptions.forEach(option => option.classList.remove('active'));
+                exportOptions.forEach(opt => opt.classList.remove('active'));
                 confirmExport.disabled = true;
                 exportProgress.classList.remove('active');
+                exportModal.classList.add('active');
             }
             
             function closeExportModalFn() {
@@ -3796,61 +3331,24 @@ Installation/delivery timelines are estimates and subject to weather conditions 
                 exportProgress.classList.remove('active');
             }
             
-            closeExportModal.addEventListener('click', closeExportModalFn);
-            cancelExport.addEventListener('click', closeExportModalFn);
-            exportModal.addEventListener('click', function(e) {
-                if (e.target === exportModal) closeExportModalFn();
-            });
+            function openPrintPreviewModal() {
+                printPreviewContent.innerHTML = generatePrintPreviewHTML();
+                printPreviewModal.classList.add('active');
+            }
             
-            exportOptions.forEach(option => {
-                option.addEventListener('click', function() {
-                    exportOptions.forEach(o => o.classList.remove('active'));
-                    this.classList.add('active');
-                    selectedExportType = this.getAttribute('data-export-type');
-                    confirmExport.disabled = false;
-                });
-            });
+            /* ============================================================
+               RESET
+               ============================================================ */
             
-            confirmExport.addEventListener('click', async function() {
-                if (!selectedExportType) return;
-                const type = selectedExportType;
+            function resetForm() {
+                const now = new Date();
+                const todayStr = now.toISOString().split('T')[0];
+                const validDate = new Date(now);
+                validDate.setDate(now.getDate() + 30);
                 
-                if (type === 'print') {
-                    closeExportModalFn();
-                    updateEstimatePreview();
-                    setTimeout(() => window.print(), 100);
-                } else if (type === 'pdf') {
-                    await generatePDF();
-                } else if (type === 'preview') {
-                    closeExportModalFn();
-                    showPrintPreview();
-                }
-            });
-            
-            closePreviewModal.addEventListener('click', function() {
-                printPreviewModal.classList.remove('active');
-            });
-            
-            printPreviewModal.addEventListener('click', function(e) {
-                if (e.target === printPreviewModal) {
-                    printPreviewModal.classList.remove('active');
-                }
-            });
-            
-            printNowBtn.addEventListener('click', function() {
-                updateEstimatePreview();
-                setTimeout(() => window.print(), 100);
-            });
-            
-            downloadPdfFromPreviewBtn.addEventListener('click', async function() {
-                await generatePDF();
-            });
-            
-            // Reset form to a clean, flat estimate (original workflow)
-            function resetEstimateForm() {
                 document.getElementById('estimateNo').value = '';
-                document.getElementById('estimateDate').value = formattedToday;
-                document.getElementById('validUntil').value = formattedValidUntil;
+                document.getElementById('estimateDate').value = todayStr;
+                document.getElementById('validUntil').value = validDate.toISOString().split('T')[0];
                 document.getElementById('estimateStatus').value = 'draft';
                 document.getElementById('clientName').value = '';
                 document.getElementById('clientGst').value = '';
@@ -3867,49 +3365,114 @@ Installation/delivery timelines are estimates and subject to weather conditions 
                 document.getElementById('includeTerms').checked = true;
                 document.getElementById('termsContent').value = defaultTermsContent;
                 
-                items = [
-                    { slNo: 1, name: '', hsnCode: '', qty: 1, price: 0, unit: 'Pcs', total: 0, sectionId: null, subcatId: null }
-                ];
-                sections = [];
+                // Reset the Estimate Items structure (headers + line items)
+                initStructure();
                 
                 renderItems();
                 updateEstimatePreview();
-                showToast('info', 'Form Reset', 'All estimate details have been cleared.');
+                showToast('info', 'Form Reset', 'The estimate form has been reset to defaults.');
             }
             
-            // Desktop controls
-            exportEstimateBtn.addEventListener('click', openExportModal);
+            /* ============================================================
+               EVENT BINDINGS
+               ============================================================ */
+            
+            addItemBtn.addEventListener('click', function() {
+                addItem(null);
+            });
+            
+            addSectionBtn.addEventListener('click', function() {
+                addHeader();
+            });
+            
             updatePreviewBtn.addEventListener('click', function() {
                 updateEstimatePreview();
-                showToast('success', 'Preview Updated', 'The estimate preview has been refreshed with your latest changes.');
+                showToast('success', 'Preview Updated', 'The estimate preview reflects the latest changes.');
             });
-            resetFormBtn.addEventListener('click', resetEstimateForm);
             
-            // Mobile controls
-            exportEstimateBtnMobile.addEventListener('click', openExportModal);
-            updatePreviewBtnMobile.addEventListener('click', function() {
-                updateEstimatePreview();
-                showToast('success', 'Preview Updated', 'The estimate preview has been refreshed with your latest changes.');
-            });
-            resetFormBtnMobile.addEventListener('click', resetEstimateForm);
-            
-            // Form panel buttons
             updatePreviewBtnForm.addEventListener('click', function() {
                 updateEstimatePreview();
-                showToast('success', 'Preview Updated', 'The estimate preview has been refreshed with your latest changes.');
-            });
-            addItemBtn.addEventListener('click', function() {
-                addItem(null, null);
-            });
-            addSectionBtn.addEventListener('click', function() {
-                addSection();
+                showToast('success', 'Preview Updated', 'The estimate preview reflects the latest changes.');
             });
             
-            // Terms controls
+            exportEstimateBtn.addEventListener('click', openExportModal);
+            exportEstimateBtnMobile.addEventListener('click', openExportModal);
+            
+            updatePreviewBtnMobile.addEventListener('click', function() {
+                updateEstimatePreview();
+                showToast('success', 'Preview Updated', 'The estimate preview reflects the latest changes.');
+            });
+            
+            resetFormBtn.addEventListener('click', resetForm);
+            resetFormBtnMobile.addEventListener('click', resetForm);
+            
             includeTermsCheckbox.addEventListener('change', updateEstimatePreview);
             termsContentTextarea.addEventListener('input', updateEstimatePreview);
             
-            // Initial render
+            // Export modal
+            closeExportModal.addEventListener('click', closeExportModalFn);
+            cancelExport.addEventListener('click', closeExportModalFn);
+            
+            exportModal.addEventListener('click', function(event) {
+                if (event.target === exportModal) closeExportModalFn();
+            });
+            
+            exportOptions.forEach(option => {
+                option.addEventListener('click', function() {
+                    exportOptions.forEach(opt => opt.classList.remove('active'));
+                    this.classList.add('active');
+                    selectedExportType = this.getAttribute('data-export-type');
+                    confirmExport.disabled = false;
+                });
+            });
+            
+            confirmExport.addEventListener('click', function() {
+                if (!selectedExportType) return;
+                const type = selectedExportType;
+                
+                if (type === 'print') {
+                    closeExportModalFn();
+                    setTimeout(() => window.print(), 200);
+                } else if (type === 'pdf') {
+                    exportProgress.classList.add('active');
+                    confirmExport.disabled = true;
+                    setTimeout(async () => {
+                        await generatePDF();
+                        exportProgress.classList.remove('active');
+                        confirmExport.disabled = false;
+                        closeExportModalFn();
+                    }, 100);
+                } else {
+                    openPrintPreviewModal();
+                    closeExportModalFn();
+                }
+            });
+            
+            // Print preview modal
+            closePreviewModal.addEventListener('click', function() {
+                printPreviewModal.classList.remove('active');
+            });
+            
+            printPreviewModal.addEventListener('click', function(event) {
+                if (event.target === printPreviewModal) {
+                    printPreviewModal.classList.remove('active');
+                }
+            });
+            
+            printNowBtn.addEventListener('click', function() {
+                window.print();
+            });
+            
+            downloadPdfFromPreviewBtn.addEventListener('click', async function() {
+                printPreviewModal.classList.remove('active');
+                await generatePDF();
+            });
+            
+            /* ============================================================
+               INITIALISATION
+               ============================================================ */
+            
+            initStructure();
             renderItems();
             updateEstimatePreview();
         });

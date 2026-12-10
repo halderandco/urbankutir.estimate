@@ -1884,8 +1884,19 @@
                 
                 <div class="row" style="margin-top: 18px;">
                     <div class="form-group compact">
-                        <label for="taxRate">Tax Rate (%) *</label>
-                        <input type="number" id="taxRate" value="9" min="0" max="100" required>
+                        <label for="cgstRate">CGST Rate (%) *</label>
+                        <input type="number" id="cgstRate" value="9" min="0" max="100" step="0.01" required>
+                    </div>
+                    <div class="form-group compact">
+                        <label for="sgstRate">SGST Rate (%) *</label>
+                        <input type="number" id="sgstRate" value="9" min="0" max="100" step="0.01" required>
+                    </div>
+                </div>
+                
+                <div class="row" style="margin-top: 18px;">
+                    <div class="form-group compact">
+                        <label for="igstRate">IGST Rate (%) *</label>
+                        <input type="number" id="igstRate" value="0" min="0" max="100" step="0.01" required>
                     </div>
                     <div class="form-group compact">
                         <label for="roundOff">Round Off Amount</label>
@@ -2005,7 +2016,7 @@ Installation/delivery timelines are estimates and subject to weather conditions 
                         <span id="previewTaxable">0.00</span>
                     </div>
                     <div class="summary-row">
-                        <span>CGST <span id="previewTaxRate">9</span>%</span>
+                        <span>CGST <span id="previewCgstRate">9</span>%</span>
                         <span id="previewCgst">0.00</span>
                     </div>
                     <div class="summary-row">
@@ -2179,7 +2190,8 @@ Installation/delivery timelines are estimates and subject to weather conditions 
             const itemsContainer = document.getElementById('itemsContainer');
             const previewItems = document.getElementById('previewItems');
             const addItemBtn = document.getElementById('addItemBtn');
-            const updatePreviewBtn = document.getElementById('updatePreview');
+            const updatePreviewBtn = document.getElementById('updatePreviewBtn');
+            const updatePreviewBtnForm = document.getElementById('updatePreview');
             const exportEstimateBtn = document.getElementById('exportEstimate');
             const resetFormBtn = document.getElementById('resetForm');
             const includeTermsCheckbox = document.getElementById('includeTerms');
@@ -2206,6 +2218,9 @@ Installation/delivery timelines are estimates and subject to weather conditions 
             const printNowBtn = document.getElementById('printNow');
             const downloadPdfFromPreviewBtn = document.getElementById('downloadPdfFromPreview');
             const printPreviewContent = document.getElementById('printPreviewContent');
+            
+            // Capture default terms content for reset
+            const defaultTermsContent = termsContentTextarea.value;
             
             // State
             let selectedExportType = null;
@@ -2611,21 +2626,27 @@ Installation/delivery timelines are estimates and subject to weather conditions 
                 // Update items
                 renderPreviewItems();
                 
-                // Calculate totals
+                // Calculate totals — CGST, SGST, IGST are now independent
                 const taxableValue = items.reduce((sum, item) => sum + item.total, 0);
-                const taxRate = parseFloat(document.getElementById('taxRate').value) || 0;
-                const taxAmount = (taxableValue * taxRate) / 100;
+                const cgstRate = parseFloat(document.getElementById('cgstRate').value) || 0;
+                const sgstRate = parseFloat(document.getElementById('sgstRate').value) || 0;
+                const igstRate = parseFloat(document.getElementById('igstRate').value) || 0;
+                const cgstAmount = (taxableValue * cgstRate) / 100;
+                const sgstAmount = (taxableValue * sgstRate) / 100;
+                const igstAmount = (taxableValue * igstRate) / 100;
                 const roundOff = parseFloat(document.getElementById('roundOff').value) || 0;
-                const totalAmount = taxableValue + (taxAmount * 2) + roundOff;
+                const totalAmount = taxableValue + cgstAmount + sgstAmount + igstAmount + roundOff;
                 const advancePercentage = parseFloat(document.getElementById('advancePercentage').value) || 0;
                 const advanceAmount = (totalAmount * advancePercentage) / 100;
                 
                 // Update summary
                 document.getElementById('previewTaxable').textContent = formatCurrency(taxableValue, true);
-                document.getElementById('previewTaxRate').textContent = taxRate;
-                document.getElementById('previewSgstRate').textContent = taxRate;
-                document.getElementById('previewCgst').textContent = formatCurrency(taxAmount, true);
-                document.getElementById('previewSgst').textContent = formatCurrency(taxAmount, true);
+                document.getElementById('previewCgstRate').textContent = cgstRate;
+                document.getElementById('previewSgstRate').textContent = sgstRate;
+                document.getElementById('previewIgstRate').textContent = igstRate;
+                document.getElementById('previewCgst').textContent = formatCurrency(cgstAmount, true);
+                document.getElementById('previewSgst').textContent = formatCurrency(sgstAmount, true);
+                document.getElementById('previewIgst').textContent = formatCurrency(igstAmount, true);
                 document.getElementById('previewRoundOff').textContent = formatCurrency(roundOff, true);
                 document.getElementById('previewTotal').textContent = '₹' + formatCurrency(totalAmount, true);
                 document.getElementById('previewAdvancePercentage').textContent = advancePercentage;
@@ -2700,16 +2721,20 @@ Installation/delivery timelines are estimates and subject to weather conditions 
                 const projectLocation = document.getElementById('projectLocation').value;
                 const workDuration = document.getElementById('workDuration').value;
                 const specialNotes = document.getElementById('specialNotes').value;
-                const taxRate = parseFloat(document.getElementById('taxRate').value) || 0;
+                const cgstRate = parseFloat(document.getElementById('cgstRate').value) || 0;
+                const sgstRate = parseFloat(document.getElementById('sgstRate').value) || 0;
+                const igstRate = parseFloat(document.getElementById('igstRate').value) || 0;
                 const roundOff = parseFloat(document.getElementById('roundOff').value) || 0;
                 const advancePercentage = parseFloat(document.getElementById('advancePercentage').value) || 0;
                 const includeTerms = document.getElementById('includeTerms').checked;
                 const termsContent = document.getElementById('termsContent').value;
                 
-                // Calculate totals
+                // Calculate totals — CGST, SGST, IGST are independent
                 const taxableValue = items.reduce((sum, item) => sum + item.total, 0);
-                const taxAmount = (taxableValue * taxRate) / 100;
-                const totalAmount = taxableValue + (taxAmount * 2) + roundOff;
+                const cgstAmount = (taxableValue * cgstRate) / 100;
+                const sgstAmount = (taxableValue * sgstRate) / 100;
+                const igstAmount = (taxableValue * igstRate) / 100;
+                const totalAmount = taxableValue + cgstAmount + sgstAmount + igstAmount + roundOff;
                 const advanceAmount = (totalAmount * advancePercentage) / 100;
                 
                 // Generate items HTML
@@ -3060,12 +3085,16 @@ Installation/delivery timelines are estimates and subject to weather conditions 
                                 <span>${formatCurrency(taxableValue, true)}</span>
                             </div>
                             <div class="print-summary-row">
-                                <span>CGST ${taxRate}%</span>
-                                <span>${formatCurrency(taxAmount, true)}</span>
+                                <span>CGST ${cgstRate}%</span>
+                                <span>${formatCurrency(cgstAmount, true)}</span>
                             </div>
                             <div class="print-summary-row">
-                                <span>SGST ${taxRate}%</span>
-                                <span>${formatCurrency(taxAmount, true)}</span>
+                                <span>SGST ${sgstRate}%</span>
+                                <span>${formatCurrency(sgstAmount, true)}</span>
+                            </div>
+                            <div class="print-summary-row">
+                                <span>IGST ${igstRate}%</span>
+                                <span>${formatCurrency(igstAmount, true)}</span>
                             </div>
                             <div class="print-summary-row">
                                 <span>Round Off</span>
@@ -3229,17 +3258,18 @@ Installation/delivery timelines are estimates and subject to weather conditions 
                             <style>
                                 @media print {
                                     @page {
+                                        size: A4 portrait;
                                         margin: 15mm;
-                                        size: A4;
                                     }
                                     body {
-                                        -webkit-print-color-adjust: exact;
-                                        print-color-adjust: exact;
+                                        -webkit-print-color-adjust: exact !important;
+                                        print-color-adjust: exact !important;
                                     }
                                 }
                                 body {
                                     margin: 0;
-                                    padding: 0;
+                                    padding: 20px;
+                                    background: white;
                                     font-family: 'Inter', sans-serif;
                                 }
                             </style>
@@ -3249,139 +3279,19 @@ Installation/delivery timelines are estimates and subject to weather conditions 
                             <script>
                                 window.onload = function() {
                                     window.print();
-                                    setTimeout(() => window.close(), 500);
                                 };
                             <\/script>
                         </body>
                         </html>
                     `);
                     printWindow.document.close();
-                    
-                    exportModal.classList.remove('active');
-                    showToast('success', 'Print Started', 'The print dialog has been opened.');
+                    printWindow.focus();
                 }
             }
             
-            // Export modal functionality
-            exportEstimateBtn.addEventListener('click', () => exportModal.classList.add('active'));
-            exportEstimateBtnMobile.addEventListener('click', () => exportModal.classList.add('active'));
-            
-            closeExportModal.addEventListener('click', () => exportModal.classList.remove('active'));
-            cancelExport.addEventListener('click', () => exportModal.classList.remove('active'));
-            
-            // Export option selection
-            exportOptions.forEach(option => {
-                option.addEventListener('click', function() {
-                    exportOptions.forEach(opt => opt.classList.remove('active'));
-                    this.classList.add('active');
-                    selectedExportType = this.getAttribute('data-export-type');
-                    confirmExport.disabled = false;
-                });
-            });
-            
-            // Confirm export
-            confirmExport.addEventListener('click', () => {
-                switch (selectedExportType) {
-                    case 'print':
-                        directPrint();
-                        break;
-                    case 'pdf':
-                        generatePDF();
-                        break;
-                    case 'preview':
-                        showPrintPreview();
-                        exportModal.classList.remove('active');
-                        break;
-                }
-            });
-            
-            // Print preview modal
-            closePreviewModal.addEventListener('click', () => printPreviewModal.classList.remove('active'));
-            
-            printNowBtn.addEventListener('click', () => {
-                // Ensure logo data URL is available
-                if (!logoDataUrl) {
-                    convertLogoToDataUrl().then(() => {
-                        const html = printPreviewContent.innerHTML;
-                        executePrint(html);
-                    });
-                } else {
-                    const html = printPreviewContent.innerHTML;
-                    executePrint(html);
-                }
-                
-                function executePrint(html) {
-                    const printWindow = window.open('', '_blank');
-                    printWindow.document.write(`
-                        <!DOCTYPE html>
-                        <html>
-                        <head>
-                            <title>Urban Kutir - Estimate ${document.getElementById('estimateNo').value || 'Draft'}</title>
-                            <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-                            <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-                            <style>
-                                @media print {
-                                    @page {
-                                        margin: 15mm;
-                                        size: A4;
-                                    }
-                                    body {
-                                        -webkit-print-color-adjust: exact;
-                                        print-color-adjust: exact;
-                                    }
-                                }
-                                body {
-                                    margin: 0;
-                                    padding: 0;
-                                    font-family: 'Inter', sans-serif;
-                                }
-                            </style>
-                        </head>
-                        <body>
-                            ${html}
-                            <script>
-                                window.onload = function() {
-                                    window.print();
-                                    setTimeout(() => window.close(), 500);
-                                };
-                            <\/script>
-                        </body>
-                        </html>
-                    `);
-                    printWindow.document.close();
-                    printPreviewModal.classList.remove('active');
-                }
-            });
-            
-            downloadPdfFromPreviewBtn.addEventListener('click', async () => {
-                printPreviewModal.classList.remove('active');
-                await generatePDF();
-            });
-            
-            // Add new item
-            addItemBtn.addEventListener('click', function() {
-                const newSlNo = items.length + 1;
-                items.push({
-                    slNo: newSlNo,
-                    name: "",
-                    hsnCode: "",
-                    qty: 1,
-                    price: 0,
-                    unit: "Pcs",
-                    total: 0
-                });
-                renderItems();
-                updateEstimatePreview();
-            });
-            
-            // Update estimate preview
-            updatePreviewBtn.addEventListener('click', updateEstimatePreview);
-            updatePreviewBtnMobile.addEventListener('click', updateEstimatePreview);
-            
-            // Reset form function
+            // Reset form to defaults
             function resetForm() {
-                if (confirm('Are you sure you want to reset the form? All data will be cleared.')) {
-                    // Reset form fields to empty
+                if (confirm('Are you sure you want to reset the form? All entered data will be lost.')) {
                     document.getElementById('estimateNo').value = '';
                     document.getElementById('estimateDate').value = formattedToday;
                     document.getElementById('validUntil').value = formattedValidUntil;
@@ -3391,81 +3301,124 @@ Installation/delivery timelines are estimates and subject to weather conditions 
                     document.getElementById('clientPhone').value = '';
                     document.getElementById('clientAddress').value = '';
                     document.getElementById('projectLocation').value = '';
-                    document.getElementById('taxRate').value = '9';
+                    document.getElementById('cgstRate').value = '9';
+                    document.getElementById('sgstRate').value = '9';
+                    document.getElementById('igstRate').value = '0';
                     document.getElementById('roundOff').value = '0';
                     document.getElementById('advancePercentage').value = '50';
                     document.getElementById('workDuration').value = '';
                     document.getElementById('specialNotes').value = '';
                     document.getElementById('includeTerms').checked = true;
-                    document.getElementById('termsContent').value = `This estimate is valid for 30 days from the date of issue unless otherwise specified.
-Advance payment of 50% is required to confirm the order and commence work.
-Balance payment to be made upon completion of work and before delivery/installation.
-All prices are exclusive of GST unless otherwise specified.
-Any changes in design/specifications after confirmation may result in price adjustments.
-Urban Kutir reserves the right to revise prices if material costs change before order confirmation.
-Work commencement is subject to receipt of advance payment and availability of materials.
-Installation/delivery timelines are estimates and subject to weather conditions and other factors.`;
+                    document.getElementById('termsContent').value = defaultTermsContent;
                     
-                    // Reset items to one empty item
-                    items = [
-                        { 
-                            slNo: 1, 
-                            name: "", 
-                            hsnCode: "", 
-                            qty: 1, 
-                            price: 0, 
-                            unit: "Pcs",
-                            total: 0 
-                        }
-                    ];
-                    
+                    items = [{ slNo: 1, name: '', hsnCode: '', qty: 1, price: 0, unit: 'Pcs', total: 0 }];
                     renderItems();
                     updateEstimatePreview();
-                    
-                    showToast('success', 'Form Reset', 'All fields have been reset to default values.');
+                    showToast('info', 'Form Reset', 'All form fields have been reset to default values.');
                 }
             }
             
-            // Add event listeners to buttons
-            resetFormBtn.addEventListener('click', resetForm);
-            resetFormBtnMobile.addEventListener('click', resetForm);
+            // ============================================================
+            // EVENT BINDINGS
+            // ============================================================
             
-            // Auto-update on input changes
-            document.getElementById('estimateNo').addEventListener('input', updateEstimatePreview);
-            document.getElementById('estimateDate').addEventListener('input', updateEstimatePreview);
-            document.getElementById('validUntil').addEventListener('input', updateEstimatePreview);
-            document.getElementById('estimateStatus').addEventListener('change', updateEstimatePreview);
-            document.getElementById('clientName').addEventListener('input', updateEstimatePreview);
-            document.getElementById('clientGst').addEventListener('input', updateEstimatePreview);
-            document.getElementById('clientPhone').addEventListener('input', updateEstimatePreview);
-            document.getElementById('clientAddress').addEventListener('input', updateEstimatePreview);
-            document.getElementById('projectLocation').addEventListener('input', updateEstimatePreview);
-            document.getElementById('taxRate').addEventListener('input', updateEstimatePreview);
-            document.getElementById('roundOff').addEventListener('input', updateEstimatePreview);
-            document.getElementById('advancePercentage').addEventListener('input', updateEstimatePreview);
-            document.getElementById('workDuration').addEventListener('input', updateEstimatePreview);
-            document.getElementById('specialNotes').addEventListener('input', updateEstimatePreview);
-            document.getElementById('includeTerms').addEventListener('change', updateEstimatePreview);
-            document.getElementById('termsContent').addEventListener('input', updateEstimatePreview);
-            
-            // Close modals when clicking outside
-            document.addEventListener('click', (e) => {
-                if (e.target === exportModal) {
-                    exportModal.classList.remove('active');
-                }
-                if (e.target === printPreviewModal) {
-                    printPreviewModal.classList.remove('active');
+            // Live preview listeners for static form fields
+            const livePreviewFieldIds = [
+                'estimateNo', 'estimateDate', 'validUntil', 'estimateStatus',
+                'clientName', 'clientAddress', 'clientGst', 'clientPhone',
+                'projectLocation', 'cgstRate', 'sgstRate', 'igstRate',
+                'roundOff', 'advancePercentage', 'workDuration', 'specialNotes', 'termsContent'
+            ];
+            livePreviewFieldIds.forEach(id => {
+                const el = document.getElementById(id);
+                if (el) {
+                    el.addEventListener('input', updateEstimatePreview);
+                    el.addEventListener('change', updateEstimatePreview);
                 }
             });
             
-            // Initialize the estimate
+            // Terms checkbox
+            includeTermsCheckbox.addEventListener('change', updateEstimatePreview);
+            
+            // Add item button
+            addItemBtn.addEventListener('click', function() {
+                items.push({ slNo: items.length + 1, name: '', hsnCode: '', qty: 1, price: 0, unit: 'Pcs', total: 0 });
+                renderItems();
+            });
+            
+            // Update preview buttons
+            updatePreviewBtn.addEventListener('click', function() {
+                updateEstimatePreview();
+                showToast('success', 'Preview Updated', 'Estimate preview has been refreshed.');
+            });
+            updatePreviewBtnForm.addEventListener('click', function() {
+                updatePreviewBtn.click();
+            });
+            updatePreviewBtnMobile.addEventListener('click', function() {
+                updatePreviewBtn.click();
+            });
+            
+            // Export buttons
+            exportEstimateBtn.addEventListener('click', function() {
+                selectedExportType = null;
+                document.querySelectorAll('.export-option').forEach(opt => opt.classList.remove('active'));
+                confirmExport.disabled = true;
+                exportProgress.classList.remove('active');
+                exportModal.classList.add('active');
+            });
+            exportEstimateBtnMobile.addEventListener('click', function() {
+                exportEstimateBtn.click();
+            });
+            
+            // Reset buttons
+            resetFormBtn.addEventListener('click', resetForm);
+            resetFormBtnMobile.addEventListener('click', resetForm);
+            
+            // Export modal close handlers
+            closeExportModal.addEventListener('click', function() { exportModal.classList.remove('active'); });
+            cancelExport.addEventListener('click', function() { exportModal.classList.remove('active'); });
+            exportModal.addEventListener('click', function(e) { if (e.target === exportModal) exportModal.classList.remove('active'); });
+            
+            // Export option selection
+            exportOptions.forEach(function(option) {
+                option.addEventListener('click', function() {
+                    exportOptions.forEach(opt => opt.classList.remove('active'));
+                    this.classList.add('active');
+                    selectedExportType = this.getAttribute('data-export-type');
+                    confirmExport.disabled = false;
+                });
+            });
+            
+            // Confirm export
+            confirmExport.addEventListener('click', function() {
+                if (selectedExportType === 'print') {
+                    exportModal.classList.remove('active');
+                    directPrint();
+                } else if (selectedExportType === 'pdf') {
+                    generatePDF();
+                } else if (selectedExportType === 'preview') {
+                    exportModal.classList.remove('active');
+                    showPrintPreview();
+                }
+            });
+            
+            // Print preview modal handlers
+            closePreviewModal.addEventListener('click', function() { printPreviewModal.classList.remove('active'); });
+            printPreviewModal.addEventListener('click', function(e) { if (e.target === printPreviewModal) printPreviewModal.classList.remove('active'); });
+            printNowBtn.addEventListener('click', function() {
+                printPreviewModal.classList.remove('active');
+                directPrint();
+            });
+            downloadPdfFromPreviewBtn.addEventListener('click', function() {
+                printPreviewModal.classList.remove('active');
+                generatePDF();
+            });
+            
+            // ============================================================
+            // INITIALIZATION
+            // ============================================================
             renderItems();
             updateEstimatePreview();
-            
-            // Show welcome message
-            setTimeout(() => {
-                showToast('info', 'Welcome to Urban Kutir Estimate System', 'Fill in the details and click "Export Estimate" when ready.');
-            }, 1000);
         });
     </script>
 </body>

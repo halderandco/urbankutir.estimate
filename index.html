@@ -2867,6 +2867,179 @@ Installation/delivery timelines are estimates and subject to weather conditions 
             }
             
             /* ============================================================
+               ESTIMATE ITEMS PERSISTENCE & RESTORATION BY ESTIMATE NUMBER
+               ============================================================ */
+            const ESTIMATE_STORE_KEY = 'urbanKutirEstimates_v1';
+            let memoryEstimateStore = {};
+            let lastRestoredNo = '';
+            let saveDebounceTimer = null;
+            let pendingSaveNo = '';
+            let estimateNoInputTimer = null;
+            
+            function readEstimateStore() {
+                try {
+                    const raw = window.localStorage.getItem(ESTIMATE_STORE_KEY);
+                    if (raw) {
+                        const parsed = JSON.parse(raw);
+                        if (parsed && typeof parsed === 'object') return parsed;
+                    }
+                } catch (err) {
+                    /* localStorage unavailable — fall back to memory store */
+                }
+                return memoryEstimateStore;
+            }
+            
+            function writeEstimateStore(store) {
+                memoryEstimateStore = store;
+                try {
+                    window.localStorage.setItem(ESTIMATE_STORE_KEY, JSON.stringify(store));
+                } catch (err) {
+                    /* memory store already updated */
+                }
+            }
+            
+            function saveEstimateUnder(no) {
+                const target = (no || '').trim();
+                if (!target) return false;
+                if (!headers.length && !items.length) return false;
+                
+                const store = readEstimateStore();
+                store[target] = {
+                    estimateNo: target,
+                    headers: headers.map(function(h) {
+                        return {
+                            id: h.id,
+                            title: h.title || '',
+                            displayNo: h.displayNo || ''
+                        };
+                    }),
+                    items: items.map(function(it) {
+                        return {
+                            slNo: it.slNo,
+                            name: it.name || '',
+                            hsnCode: it.hsnCode || '',
+                            qty: Number(it.qty) || 0,
+                            price: Number(it.price) || 0,
+                            unit: it.unit || 'Pcs',
+                            total: Number(it.total) || 0,
+                            headerId: it.headerId || null,
+                            displayNo: it.displayNo || ''
+                        };
+                    }),
+                    savedAt: new Date().toISOString()
+                };
+                writeEstimateStore(store);
+                return true;
+            }
+            
+            function scheduleEstimateSave() {
+                const no = (document.getElementById('estimateNo').value || '').trim();
+                if (!no) return;
+                pendingSaveNo = no;
+                if (saveDebounceTimer) clearTimeout(saveDebounceTimer);
+                saveDebounceTimer = setTimeout(function() {
+                    saveDebounceTimer = null;
+                    const target = pendingSaveNo;
+                    pendingSaveNo = '';
+                    if (target) saveEstimateUnder(target);
+                }, 500);
+            }
+            
+            function flushPendingSave() {
+                if (saveDebounceTimer) {
+                    clearTimeout(saveDebounceTimer);
+                    saveDebounceTimer = null;
+                    const target = pendingSaveNo;
+                    pendingSaveNo = '';
+                    if (target) saveEstimateUnder(target);
+                }
+            }
+            
+            function restoreEstimateRecord(record) {
+                if (!record || !Array.isArray(record.items)) return false;
+                
+                const restoredHeaders = Array.isArray(record.headers)
+                    ? record.headers.map(function(h) {
+                        return {
+                            id: h && h.id ? h.id : nextId('hdr'),
+                            title: (h && h.title) || '',
+                            displayNo: (h && h.displayNo) || ''
+                        };
+                    })
+                    : [];
+                
+                const restoredItems = record.items.map(function(it) {
+                    const qty = Number(it && it.qty) || 0;
+                    const price = Number(it && it.price) || 0;
+                    const total = (it && it.total !== undefined && it.total !== null && it.total !== '')
+                        ? (Number(it.total) || 0)
+                        : (qty * price);
+                    return {
+                        slNo: it && it.slNo ? it.slNo : 0,
+                        name: (it && it.name) || '',
+                        hsnCode: (it && it.hsnCode) || '',
+                        qty: qty,
+                        price: price,
+                        unit: (it && it.unit) || 'Pcs',
+                        total: total,
+                        headerId: (it && it.headerId) || null,
+                        displayNo: (it && it.displayNo) || ''
+                    };
+                });
+                
+                /* Bump the id counter so newly created headers/items cannot collide
+                   with ids that were restored from storage. */
+                const idSources = [];
+                restoredHeaders.forEach(function(h) { idSources.push(h.id); });
+                restoredItems.forEach(function(it) { idSources.push(it.headerId); });
+                idSources.forEach(function(id) {
+                    const m = /_(\d+)$/.exec(String(id || ''));
+                    if (m) {
+                        structureIdCounter = Math.max(structureIdCounter, parseInt(m[1], 10));
+                    }
+                });
+                
+                if (!restoredHeaders.length) {
+                    restoredHeaders.push({ id: nextId('hdr'), title: '', displayNo: '1' });
+                }
+                
+                headers = restoredHeaders;
+                items = restoredItems;
+                
+                normalizeStructure();
+                renderItems();
+                updateEstimatePreview();
+                return true;
+            }
+            
+            function handleEstimateNoChange(silent) {
+                const field = document.getElementById('estimateNo');
+                const newNo = (field.value || '').trim();
+                if (!newNo) return;
+                if (newNo === lastRestoredNo) return;
+                
+                /* Persist any pending edit under the number it was made for
+                   before we potentially switch to another estimate. */
+                flushPendingSave();
+                
+                /* Preserve the currently associated estimate's items before switching. */
+                if (lastRestoredNo && lastRestoredNo !== newNo) {
+                    saveEstimateUnder(lastRestoredNo);
+                }
+                
+                const store = readEstimateStore();
+                const record = store[newNo];
+                
+                if (record && Array.isArray(record.items)) {
+                    restoreEstimateRecord(record);
+                    lastRestoredNo = newNo;
+                    showToast('success', 'Estimate Restored', 'Saved items for ' + newNo + ' have been restored.');
+                } else if (!silent) {
+                    showToast('info', 'No Saved Record', 'No previously saved items were found for ' + newNo + '. Current data is unchanged.');
+                }
+            }
+            
+            /* ============================================================
                PREVIEW RENDERING (screen preview only)
                ============================================================ */
             function buildItemRowHTML(item) {
@@ -3330,22 +3503,8 @@ Installation/delivery timelines are estimates and subject to weather conditions 
                             border: 1px solid #f0d6b8;
                             border-radius: 6px;
                             padding: 12px 15px;
-                            margin: 20px 0;
-                            font-size: 12px;
-                            color: #5a3921;
-                            position: relative;
-                            z-index: 1;
-                            page-break-inside: avoid;
-                            break-inside: avoid;
-                        }
-                        
-                        .print-notes {
-                            margin-top: 20px;
-                            padding: 12px 15px;
-                            background: linear-gradient(to right, #fcfaf7, #f9f5f0);
-                            border-radius: 6px;
-                            border-left: 4px solid #d4a574;
-                            font-size: 12px;
+                            margin: 0 0 18px 0;
+                            font-size: 11.5px;
                             color: #5a3921;
                             position: relative;
                             z-index: 1;
@@ -3354,12 +3513,12 @@ Installation/delivery timelines are estimates and subject to weather conditions 
                         }
                         
                         .print-work-duration {
-                            margin-top: 12px;
-                            padding: 10px 15px;
                             background-color: #fcfaf7;
                             border: 1px solid #e0d6c8;
                             border-radius: 6px;
-                            font-size: 12px;
+                            padding: 10px 14px;
+                            margin-bottom: 18px;
+                            font-size: 11.5px;
                             color: #5a3921;
                             position: relative;
                             z-index: 1;
@@ -3367,12 +3526,59 @@ Installation/delivery timelines are estimates and subject to weather conditions 
                             break-inside: avoid;
                         }
                         
+                        .print-address-title {
+                            font-weight: 700;
+                            color: #5a3921;
+                            font-size: 12px;
+                            margin-bottom: 8px;
+                            letter-spacing: 0.4px;
+                        }
+                        
+                        .print-address-content {
+                            color: #5a3921;
+                            font-size: 11.5px;
+                            line-height: 1.55;
+                        }
+                        
+                        .print-table tr.est-group-row td {
+                            background-color: #f0e6d6;
+                            color: #5a3921;
+                            font-weight: 700;
+                            font-size: 11px;
+                            text-transform: uppercase;
+                            letter-spacing: 0.4px;
+                            border-top: 1.5px solid #d4a574;
+                            border-bottom: 1px solid #d4a574;
+                        }
+                        
+                        .print-table tr.est-subtotal-row td {
+                            background-color: #fdfbf8;
+                            color: #5a3921;
+                            font-weight: 600;
+                            font-size: 10.5px;
+                            border-bottom: 1px solid #e0d6c8;
+                        }
+                        
+                        .print-table tr.est-grand-total-row td {
+                            background-color: #f0e6d6;
+                            color: #5a3921;
+                            font-weight: 700;
+                            font-size: 11.5px;
+                            border-top: 1.5px solid #d4a574;
+                            border-bottom: 1.5px solid #d4a574;
+                        }
+                        
+                        .print-table .text-right { text-align: right; }
+                        .print-table .text-center { text-align: center; }
+                        
+                        .print-summary-row span:last-child { font-weight: 600; }
+                        
                         .print-terms {
                             margin-top: 25px;
-                            padding: 15px 18px;
+                            padding: 16px 18px;
                             background-color: #fcfaf7;
-                            border: 1px solid #e0d6c8;
                             border-radius: 8px;
+                            border-left: 4px solid #d4a574;
                             position: relative;
                             z-index: 1;
                             page-break-inside: avoid;
@@ -3382,18 +3588,18 @@ Installation/delivery timelines are estimates and subject to weather conditions 
                         .print-terms-title {
                             font-weight: 700;
                             color: #5a3921;
-                            font-size: 14px;
+                            font-size: 13px;
                             margin-bottom: 10px;
                         }
                         
                         .print-terms-content {
                             color: #5a3921;
-                            line-height: 1.6;
-                            font-size: 12px;
+                            font-size: 11px;
+                            line-height: 1.55;
                         }
                         
                         .print-terms-content ul {
-                            padding-left: 20px;
+                            padding-left: 18px;
                             margin: 0;
                         }
                         
@@ -3401,41 +3607,63 @@ Installation/delivery timelines are estimates and subject to weather conditions 
                             margin-bottom: 5px;
                         }
                         
-                        .print-table tr.est-group-row td {
-                            background-color: #f0e6d6;
+                        .print-notes {
+                            margin-top: 18px;
+                            padding: 12px 15px;
+                            background-color: #fff8f0;
+                            border: 1px solid #f0d6b8;
+                            border-radius: 6px;
+                            font-size: 11.5px;
                             color: #5a3921;
-                            font-weight: 700;
-                            font-size: 12px;
-                            text-transform: uppercase;
-                            letter-spacing: 0.3px;
-                            border-top: 2px solid #d4a574;
-                            border-bottom: 1px solid #d4a574;
+                            position: relative;
+                            z-index: 1;
                             page-break-inside: avoid;
                             break-inside: avoid;
                         }
                         
-                        .print-table tr.est-subtotal-row td {
-                            background-color: #fdfbf8;
+                        .print-footer {
+                            margin-top: 25px;
+                            padding-top: 15px;
+                            border-top: 1px solid #f0e6d6;
+                            text-align: center;
+                            color: #8B4513;
+                            font-size: 10.5px;
+                            position: relative;
+                            z-index: 1;
+                            page-break-inside: avoid;
+                            break-inside: avoid;
+                        }
+                        
+                        .print-signature-name {
+                            font-weight: 700;
                             color: #5a3921;
-                            font-weight: 600;
+                            font-size: 13px;
+                        }
+                        
+                        .print-signature-title {
+                            color: #8B4513;
                             font-size: 11px;
-                            page-break-inside: avoid;
-                            break-inside: avoid;
                         }
                         
-                        .print-table tr.est-grand-total-row td {
-                            background-color: #f0e6d6;
+                        .print-payment-terms p {
+                            margin-bottom: 4px;
+                            font-size: 11px;
                             color: #5a3921;
-                            font-weight: 700;
-                            font-size: 12px;
-                            border-top: 2px solid #d4a574;
-                            border-bottom: 2px solid #d4a574;
-                            page-break-inside: avoid;
-                            break-inside: avoid;
                         }
                         
-                        .text-center { text-align: center; }
-                        .text-right { text-align: right; }
+                        .print-amount-words {
+                            margin-top: 10px;
+                            padding-top: 8px;
+                            border-top: 1px dashed #e0d6c8;
+                            font-size: 10.5px;
+                            color: #5a3921;
+                        }
+                        
+                        @media print {
+                            .print-content {
+                                padding: 0;
+                            }
+                        }
                     </style>
                     
                     <div class="print-content">
@@ -3447,43 +3675,39 @@ Installation/delivery timelines are estimates and subject to weather conditions 
                                     ${logoHTML}
                                     <div class="print-company-info">
                                         <h1>Urban Kutir</h1>
-                                        <p style="color: #8B4513; font-size: 14px; margin-bottom: 8px; font-weight: 500; letter-spacing: 0.5px;">Premium Home Solutions &amp; Interior Design</p>
+                                        <p style="color:#8B4513;font-size:12px;font-weight:500;">Premium Home Solutions &amp; Interior Design</p>
                                     </div>
                                 </div>
-                                <p style="font-size: 12px; color: #5a3921; line-height: 1.6;">
-                                    59 Kali Charan Gosh Road, Binayak Enclave, Block J2, Flat 308, Kolkata 700050, West Bengal<br>
-                                    <strong>GSTIN:</strong> 19AAHFU6863E1ZR<br>
-                                    <i class="fas fa-envelope" style="color: #8B4513;"></i> urbankutir@gmail.com | 
-                                    <i class="fas fa-phone" style="color: #8B4513;"></i> 9831859858
-                                </p>
+                                <div class="print-address-content">
+                                    59 Kali Charan Gosh Road, Binayak Enclave, Block J2, Flat 308, Kolkata 700050<br>
+                                    <strong>GSTIN:</strong> 19AAHFU6863E1ZR &nbsp;|&nbsp; <strong>PAN:</strong> AAHFU6863E<br>
+                                    <i class="fas fa-envelope"></i> urbankutir@gmail.com &nbsp;|&nbsp; <i class="fas fa-phone"></i> 9831859858
+                                </div>
                             </div>
                             <div class="print-meta">
-                                <p><strong>ESTIMATE NO:</strong> ${escapeHtml(estimateNo) || 'EST-XXXX'}</p>
-                                <p><strong>DATE:</strong> ${estimateDate ? formatDate(estimateDate) : formatDate(formattedToday)}</p>
-                                <p><strong>VALID UNTIL:</strong> ${validUntil ? formatDate(validUntil) : formatDate(formattedValidUntil)}</p>
-                                <p><strong>STATUS:</strong> <span class="print-status-badge status-${status}">${status.toUpperCase()}</span></p>
+                                <p><strong>ESTIMATE NO:</strong> ${estimateNo ? escapeHtml(estimateNo) : '[Estimate Number]'}</p>
+                                <p><strong>DATE:</strong> ${estimateDate ? formatDate(estimateDate) : '[Date]'}</p>
+                                <p><strong>VALID UNTIL:</strong> ${validUntil ? formatDate(validUntil) : '[Valid Until]'}</p>
+                                <p><strong>STATUS:</strong> <span class="print-status-badge status-${escapeHtml(status)}">${escapeHtml(status.toUpperCase())}</span></p>
                             </div>
-                        </div>
-                        
-                        <div style="text-align: center; margin: 30px 0; position: relative; z-index: 1;">
-                            <h1 style="color: #5a3921; font-size: 32px; border-bottom: 3px solid #d4a574; padding-bottom: 12px; display: inline-block; font-weight: 700; letter-spacing: 1px;">ESTIMATE</h1>
                         </div>
                         
                         <div class="print-addresses">
                             <div class="print-address-box">
-                                <strong style="color: #5a3921; font-size: 15px; display: block; margin-bottom: 10px;">CLIENT DETAILS:</strong>
-                                <div style="margin-top: 8px; font-size: 12.5px; color: #5a3921; line-height: 1.6;">${clientHTML}</div>
+                                <div class="print-address-title">CLIENT DETAILS:</div>
+                                <div class="print-address-content">${clientHTML}</div>
                             </div>
                             <div class="print-address-box">
-                                <strong style="color: #5a3921; font-size: 15px; display: block; margin-bottom: 10px;">PROJECT LOCATION:</strong>
-                                <div style="margin-top: 8px; font-size: 12.5px; color: #5a3921; line-height: 1.6;">${projectHTML}</div>
+                                <div class="print-address-title">PROJECT LOCATION:</div>
+                                <div class="print-address-content">${projectHTML}</div>
                             </div>
                         </div>
                         
                         <div class="print-validity-box">
-                            <strong>Note:</strong> This estimate is valid until ${validUntil ? formatDate(validUntil) : '[Valid Until Date]'}. 
-                            Prices are subject to change based on market rates of materials at the time of order confirmation.
+                            <strong>Note:</strong> This estimate is valid until ${validUntil ? formatDate(validUntil) : '[Valid Until Date]'}. Prices are subject to change based on market rates of materials at the time of order confirmation.
                         </div>
+                        
+                        ${workDurationHTML}
                         
                         <table class="print-table">
                             <thead>
@@ -3497,7 +3721,9 @@ Installation/delivery timelines are estimates and subject to weather conditions 
                                     <th class="text-right" width="95">Amount (₹)</th>
                                 </tr>
                             </thead>
-                            <tbody>${itemsHTML}</tbody>
+                            <tbody>
+                                ${itemsHTML}
+                            </tbody>
                         </table>
                         
                         <div class="print-summary">
@@ -3525,364 +3751,354 @@ Installation/delivery timelines are estimates and subject to weather conditions 
                                 <span>TOTAL ESTIMATE</span>
                                 <span>₹${formatCurrency(totalAmount, true)}</span>
                             </div>
-                            <div class="print-summary-row" style="border-bottom: none; padding-top: 12px;">
+                            <div class="print-summary-row" style="border-bottom:none;padding-top:8px;">
                                 <span>Advance Required (${advancePercentage}%)</span>
                                 <span>₹${formatCurrency(advanceAmount, true)}</span>
+                            </div>
+                            <div class="print-amount-words">
+                                <strong>Amount in Words:</strong> ${escapeHtml(amountInWords)} RUPEES ONLY
                             </div>
                         </div>
                         
                         ${specialNotesHTML}
-                        ${workDurationHTML}
+                        
                         ${termsHTML}
                         
                         <div class="print-authorization">
-                            <div style="flex: 1;">
-                                <p style="font-size: 12px; color: #5a3921; margin-bottom: 8px;"><strong>Payment Terms:</strong> ${advancePercentage}% advance, ${100 - advancePercentage}% on completion</p>
-                                <p style="font-size: 12px; color: #5a3921; margin-bottom: 8px;"><strong>Delivery/Installation:</strong> Subject to advance payment and material availability</p>
-                                <p style="font-size: 12px; color: #5a3921; margin-bottom: 8px;"><strong>Bank Details:</strong> HDFC Bank | A/C: 50200081380174 | IFSC: HDFC0008949 | Branch: Bowbazar</p>
-                                <p style="font-size: 12px; color: #5a3921;"><strong>PAN:</strong> AAHFU6863E</p>
+                            <div class="print-payment-terms">
+                                <p><strong>Payment Terms:</strong> ${advancePercentage}% advance, ${100 - advancePercentage}% on completion</p>
+                                <p><strong>Delivery/Installation:</strong> Subject to advance payment and material availability</p>
+                                <p><strong>Bank Details:</strong> HDFC Bank | A/C: 50200081380174 | IFSC: HDFC0008949 | Branch: Bowbazar</p>
+                                <p><strong>PAN:</strong> AAHFU6863E</p>
                             </div>
                             <div class="print-signature">
                                 <div class="print-signature-line"></div>
-                                <div style="font-weight: 700; color: #5a3921; font-size: 15px; margin-top: 5px;">Doel Pathak</div>
-                                <div style="color: #8B4513; font-size: 12.5px; font-weight: 500;">Authorized Signatory</div>
-                                <div style="color: #8B4513; font-size: 12.5px; font-weight: 500;">Urban Kutir</div>
+                                <div class="print-signature-name">Doel Pathak</div>
+                                <div class="print-signature-title">Authorized Signatory</div>
+                                <div class="print-signature-title">Urban Kutir</div>
                             </div>
                         </div>
                         
-                        <div style="text-align: center; margin-top: 50px; padding-top: 25px; border-top: 1.5px solid #f0e6d6; font-size: 11px; color: #8B4513; position: relative; z-index: 1; page-break-inside: avoid; break-inside: avoid;">
-                            <p style="font-weight: 500;"><strong>TOTAL AMOUNT:</strong> RUPEES ${amountInWords} ONLY.</p>
-                            <p style="margin-top: 10px;">This is a quotation/estimate and not a tax invoice. Tax invoice will be issued upon order confirmation and payment.</p>
-                            <p style="margin-top: 10px;">Subject to Kolkata Jurisdiction | E. &amp; O.E.</p>
-                            <p style="margin-top: 15px; font-size: 10px; color: #666; font-style: italic; max-width: 600px; margin-left: auto; margin-right: auto;">
-                                This document complies with Indian tax regulations and legal requirements for business quotations. 
-                                Urban Kutir &copy; ${new Date().getFullYear()} is registered under GST with GSTIN 19AAHFU6863E1ZR.
-                            </p>
+                        <div class="print-footer">
+                            <p>This is a quotation/estimate and not a tax invoice. Tax invoice will be issued upon order confirmation and payment.</p>
+                            <p style="margin-top:6px;font-size:10px;">Subject to Kolkata Jurisdiction | E. &amp; O.E.</p>
                         </div>
                     </div>
                 `;
             }
             
-            function showPrintPreview() {
-                const html = generatePrintPreviewHTML();
-                printPreviewContent.innerHTML = html;
-                printPreviewModal.classList.add('active');
+            function buildPrintPreview() {
+                printPreviewContent.innerHTML = generatePrintPreviewHTML();
             }
             
-            async function generatePDF() {
-                const { jsPDF } = window.jspdf;
-                
-                exportProgress.classList.add('active');
-                confirmExport.disabled = true;
-                
-                try {
-                    if (!logoDataUrl) {
-                        await convertLogoToDataUrl();
+            function openPrintWindow() {
+                const content = generatePrintPreviewHTML();
+                const win = window.open('', '_blank');
+                if (!win) {
+                    showToast('error', 'Popup Blocked', 'Please allow pop-ups to print the estimate.');
+                    return;
+                }
+                const estimateNoValue = (document.getElementById('estimateNo').value || '').trim();
+                win.document.open();
+                win.document.write(`<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Urban Kutir Estimate${estimateNoValue ? ' - ' + escapeHtml(estimateNoValue) : ''}</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<style>
+    @page { size: A4 portrait; margin: 12mm; }
+    html, body { margin: 0; padding: 0; background: #ffffff; }
+    body {
+        font-family: 'Inter', sans-serif;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+    }
+    .print-content { padding: 0; }
+</style>
+</head>
+<body>${content}</body>
+</html>`);
+                win.document.close();
+                setTimeout(function() {
+                    try {
+                        win.focus();
+                        win.print();
+                    } catch (err) {
+                        /* ignore */
                     }
+                }, 600);
+            }
+            
+            async function downloadEstimatePDF() {
+                let holder = null;
+                try {
+                    holder = document.createElement('div');
+                    holder.style.position = 'fixed';
+                    holder.style.left = '-10000px';
+                    holder.style.top = '0';
+                    holder.style.width = '794px';
+                    holder.style.background = '#ffffff';
+                    holder.style.zIndex = '-1';
+                    holder.innerHTML = generatePrintPreviewHTML();
+                    document.body.appendChild(holder);
                     
-                    const html = generatePrintPreviewHTML();
+                    await new Promise(function(resolve) { setTimeout(resolve, 120); });
                     
-                    const tempContainer = document.createElement('div');
-                    tempContainer.style.position = 'absolute';
-                    tempContainer.style.left = '-9999px';
-                    tempContainer.style.top = '0';
-                    tempContainer.style.width = '800px';
-                    tempContainer.style.padding = '20px';
-                    tempContainer.style.background = 'white';
-                    tempContainer.innerHTML = html;
-                    document.body.appendChild(tempContainer);
-                    
-                    await new Promise(resolve => setTimeout(resolve, 800));
-                    
-                    const canvas = await html2canvas(tempContainer, {
+                    const target = holder.querySelector('.print-content') || holder;
+                    const canvas = await html2canvas(target, {
                         scale: 2,
                         useCORS: true,
-                        logging: false,
                         backgroundColor: '#ffffff',
-                        width: 800,
-                        height: tempContainer.scrollHeight
+                        logging: false,
+                        windowWidth: 794
                     });
                     
-                    document.body.removeChild(tempContainer);
+                    document.body.removeChild(holder);
+                    holder = null;
                     
-                    const pdf = new jsPDF('p', 'mm', 'a4');
-                    const imgWidth = 210;
-                    const imgHeight = (canvas.height * imgWidth) / canvas.width;
-                    
-                    let heightLeft = imgHeight;
-                    let position = 0;
-                    
-                    pdf.addImage(canvas, 'PNG', 0, position, imgWidth, imgHeight);
-                    heightLeft -= 297;
-                    
-                    while (heightLeft > 0) {
-                        position = heightLeft - imgHeight;
-                        pdf.addPage();
-                        pdf.addImage(canvas, 'PNG', 0, position, imgWidth, imgHeight);
-                        heightLeft -= 297;
+                    const imgData = canvas.toDataURL('image/png');
+                    const jsPdfCtor = window.jspdf && window.jspdf.jsPDF;
+                    if (!jsPdfCtor) {
+                        showToast('error', 'PDF Error', 'PDF library could not be loaded.');
+                        return;
                     }
                     
-                    const estimateNo = document.getElementById('estimateNo').value || 'Draft';
-                    const filename = `UrbanKutir_Estimate_${estimateNo}.pdf`;
+                    const pdf = new jsPdfCtor('p', 'mm', 'a4');
+                    const pageWidth = pdf.internal.pageSize.getWidth();
+                    const pageHeight = pdf.internal.pageSize.getHeight();
+                    const margin = 10;
+                    const usableWidth = pageWidth - margin * 2;
+                    const usableHeight = pageHeight - margin * 2;
+                    const imgHeight = (canvas.height * usableWidth) / canvas.width;
                     
-                    pdf.save(filename);
+                    let heightLeft = imgHeight;
+                    let position = margin;
                     
-                    exportProgress.classList.remove('active');
-                    confirmExport.disabled = false;
-                    exportModal.classList.remove('active');
+                    pdf.addImage(imgData, 'PNG', margin, position, usableWidth, imgHeight);
+                    heightLeft -= usableHeight;
                     
-                    showToast('success', 'PDF Downloaded', `Estimate saved as ${filename}`);
+                    while (heightLeft > 0) {
+                        position = margin - (imgHeight - heightLeft);
+                        pdf.addPage();
+                        pdf.addImage(imgData, 'PNG', margin, position, usableWidth, imgHeight);
+                        heightLeft -= usableHeight;
+                    }
                     
-                } catch (error) {
-                    console.error('Error generating PDF:', error);
-                    exportProgress.classList.remove('active');
-                    confirmExport.disabled = false;
-                    
-                    showToast('error', 'PDF Generation Failed', 'Unable to generate PDF. Please try again.');
-                }
-            }
-            
-            function directPrint() {
-                if (!logoDataUrl) {
-                    convertLogoToDataUrl().then(() => {
-                        executePrint();
-                    });
-                } else {
-                    executePrint();
-                }
-                
-                function executePrint() {
-                    const html = generatePrintPreviewHTML();
-                    
-                    const printWindow = window.open('', '_blank');
-                    printWindow.document.write(`
-                        <!DOCTYPE html>
-                        <html>
-                        <head>
-                            <title>Urban Kutir - Estimate ${document.getElementById('estimateNo').value || 'Draft'}</title>
-                            <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-                            <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-                            <style>
-                                @media print {
-                                    @page {
-                                        margin: 15mm;
-                                        size: A4;
-                                    }
-                                    body {
-                                        -webkit-print-color-adjust: exact;
-                                        print-color-adjust: exact;
-                                    }
-                                }
-                                body {
-                                    margin: 0;
-                                    padding: 0;
-                                    font-family: 'Inter', sans-serif;
-                                }
-                            </style>
-                        </head>
-                        <body>
-                            ${html}
-                            <script>
-                                window.onload = function() {
-                                    window.print();
-                                    setTimeout(() => window.close(), 500);
-                                };
-                            <\/script>
-                        </body>
-                        </html>
-                    `);
-                    printWindow.document.close();
-                    
-                    exportModal.classList.remove('active');
-                    showToast('success', 'Print Started', 'The print dialog has been opened.');
+                    const no = (document.getElementById('estimateNo').value || '').trim() || 'Draft';
+                    pdf.save('UrbanKutir_Estimate_' + no + '.pdf');
+                    showToast('success', 'PDF Downloaded', 'The estimate PDF has been generated.');
+                } catch (err) {
+                    if (holder && holder.parentNode) {
+                        holder.parentNode.removeChild(holder);
+                    }
+                    showToast('error', 'PDF Error', 'Unable to generate the PDF. Please try again.');
                 }
             }
             
             /* ============================================================
-               EXPORT MODAL WIRING
+               EXPORT MODAL & PRINT PREVIEW CONTROLS
                ============================================================ */
-            exportEstimateBtn.addEventListener('click', () => exportModal.classList.add('active'));
-            exportEstimateBtnMobile.addEventListener('click', () => exportModal.classList.add('active'));
+            function openExportModal() {
+                selectedExportType = null;
+                exportOptions.forEach(opt => opt.classList.remove('active'));
+                confirmExport.disabled = true;
+                exportProgress.classList.remove('active');
+                exportModal.classList.add('active');
+            }
             
-            closeExportModal.addEventListener('click', () => exportModal.classList.remove('active'));
-            cancelExport.addEventListener('click', () => exportModal.classList.remove('active'));
+            function hideExportModal() {
+                exportModal.classList.remove('active');
+            }
+            
+            function hidePrintPreviewModal() {
+                printPreviewModal.classList.remove('active');
+            }
             
             exportOptions.forEach(option => {
                 option.addEventListener('click', function() {
-                    exportOptions.forEach(opt => opt.classList.remove('active'));
+                    exportOptions.forEach(o => o.classList.remove('active'));
                     this.classList.add('active');
                     selectedExportType = this.getAttribute('data-export-type');
                     confirmExport.disabled = false;
                 });
             });
             
-            confirmExport.addEventListener('click', () => {
-                switch (selectedExportType) {
-                    case 'print':
-                        directPrint();
-                        break;
-                    case 'pdf':
-                        generatePDF();
-                        break;
-                    case 'preview':
-                        showPrintPreview();
-                        exportModal.classList.remove('active');
-                        break;
-                }
+            closeExportModal.addEventListener('click', hideExportModal);
+            cancelExport.addEventListener('click', hideExportModal);
+            exportModal.addEventListener('click', function(e) {
+                if (e.target === exportModal) hideExportModal();
             });
             
-            /* ============================================================
-               PRINT PREVIEW MODAL WIRING
-               ============================================================ */
-            closePreviewModal.addEventListener('click', () => printPreviewModal.classList.remove('active'));
-            
-            printNowBtn.addEventListener('click', () => {
-                if (!logoDataUrl) {
-                    convertLogoToDataUrl().then(() => {
-                        const html = printPreviewContent.innerHTML;
-                        executePrint(html);
-                    });
-                } else {
-                    const html = printPreviewContent.innerHTML;
-                    executePrint(html);
-                }
+            confirmExport.addEventListener('click', function() {
+                if (!selectedExportType) return;
+                const type = selectedExportType;
                 
-                function executePrint(html) {
-                    const printWindow = window.open('', '_blank');
-                    printWindow.document.write(`
-                        <!DOCTYPE html>
-                        <html>
-                        <head>
-                            <title>Urban Kutir - Estimate ${document.getElementById('estimateNo').value || 'Draft'}</title>
-                            <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-                            <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-                            <style>
-                                @media print {
-                                    @page {
-                                        margin: 15mm;
-                                        size: A4;
-                                    }
-                                    body {
-                                        -webkit-print-color-adjust: exact;
-                                        print-color-adjust: exact;
-                                    }
-                                }
-                                body {
-                                    margin: 0;
-                                    padding: 0;
-                                    font-family: 'Inter', sans-serif;
-                                }
-                            </style>
-                        </head>
-                        <body>
-                            ${html}
-                            <script>
-                                window.onload = function() {
-                                    window.print();
-                                    setTimeout(() => window.close(), 500);
-                                };
-                            <\/script>
-                        </body>
-                        </html>
-                    `);
-                    printWindow.document.close();
-                    printPreviewModal.classList.remove('active');
-                }
+                exportProgress.classList.add('active');
+                confirmExport.disabled = true;
+                
+                setTimeout(function() {
+                    try {
+                        if (type === 'print') {
+                            hideExportModal();
+                            openPrintWindow();
+                        } else if (type === 'pdf') {
+                            hideExportModal();
+                            downloadEstimatePDF();
+                        } else if (type === 'preview') {
+                            buildPrintPreview();
+                            hideExportModal();
+                            printPreviewModal.classList.add('active');
+                        }
+                    } finally {
+                        setTimeout(function() {
+                            exportProgress.classList.remove('active');
+                            confirmExport.disabled = false;
+                        }, 300);
+                    }
+                }, 400);
             });
             
-            downloadPdfFromPreviewBtn.addEventListener('click', async () => {
-                printPreviewModal.classList.remove('active');
-                await generatePDF();
+            closePreviewModal.addEventListener('click', hidePrintPreviewModal);
+            printPreviewModal.addEventListener('click', function(e) {
+                if (e.target === printPreviewModal) hidePrintPreviewModal();
+            });
+            
+            printNowBtn.addEventListener('click', function() {
+                openPrintWindow();
+            });
+            
+            downloadPdfFromPreviewBtn.addEventListener('click', function() {
+                downloadEstimatePDF();
             });
             
             /* ============================================================
-               MAIN BUTTON WIRING
+               UPDATE PREVIEW / RESET
                ============================================================ */
-            addItemBtn.addEventListener('click', function() {
-                addItem();
-            });
-            
-            addSectionBtn.addEventListener('click', function() {
-                addHeader();
-            });
-            
-            updatePreviewBtn.addEventListener('click', updateEstimatePreview);
-            updatePreviewBtnMobile.addEventListener('click', updateEstimatePreview);
-            updatePreviewBtnForm.addEventListener('click', updateEstimatePreview);
-            
-            function resetForm() {
-                if (confirm('Are you sure you want to reset the form? All data will be cleared.')) {
-                    document.getElementById('estimateNo').value = '';
-                    document.getElementById('estimateDate').value = formattedToday;
-                    document.getElementById('validUntil').value = formattedValidUntil;
-                    document.getElementById('estimateStatus').value = 'draft';
-                    document.getElementById('clientName').value = '';
-                    document.getElementById('clientGst').value = '';
-                    document.getElementById('clientPhone').value = '';
-                    document.getElementById('clientAddress').value = '';
-                    document.getElementById('projectLocation').value = '';
-                    document.getElementById('cgstRate').value = '9';
-                    document.getElementById('sgstRate').value = '9';
-                    document.getElementById('igstRate').value = '0';
-                    document.getElementById('roundOff').value = '0';
-                    document.getElementById('advancePercentage').value = '50';
-                    document.getElementById('workDuration').value = '';
-                    document.getElementById('specialNotes').value = '';
-                    document.getElementById('includeTerms').checked = true;
-                    document.getElementById('termsContent').value = defaultTermsContent;
-                    
-                    initStructure();
-                    renderItems();
-                    updateEstimatePreview();
-                    
-                    showToast('success', 'Form Reset', 'All fields have been reset to default values.');
-                }
+            function handleUpdatePreviewAction() {
+                flushPendingSave();
+                const no = (document.getElementById('estimateNo').value || '').trim();
+                if (no) saveEstimateUnder(no);
+                updateEstimatePreview();
+                showToast('success', 'Preview Updated', 'The estimate preview has been refreshed.');
             }
             
-            resetFormBtn.addEventListener('click', resetForm);
-            resetFormBtnMobile.addEventListener('click', resetForm);
+            function resetForm() {
+                const proceed = window.confirm('Reset the form? Unsaved changes on screen will be cleared.');
+                if (!proceed) return;
+                
+                const now = new Date();
+                const todayStr = now.toISOString().split('T')[0];
+                const validDate = new Date(now);
+                validDate.setDate(now.getDate() + 30);
+                const validStr = validDate.toISOString().split('T')[0];
+                
+                document.getElementById('estimateNo').value = '';
+                document.getElementById('estimateDate').value = todayStr;
+                document.getElementById('validUntil').value = validStr;
+                document.getElementById('estimateStatus').value = 'draft';
+                document.getElementById('clientName').value = '';
+                document.getElementById('clientGst').value = '';
+                document.getElementById('clientPhone').value = '';
+                document.getElementById('clientAddress').value = '';
+                document.getElementById('projectLocation').value = '';
+                document.getElementById('cgstRate').value = 9;
+                document.getElementById('sgstRate').value = 9;
+                document.getElementById('igstRate').value = 0;
+                document.getElementById('roundOff').value = 0;
+                document.getElementById('advancePercentage').value = 50;
+                document.getElementById('workDuration').value = '';
+                document.getElementById('specialNotes').value = '';
+                document.getElementById('includeTerms').checked = true;
+                document.getElementById('termsContent').value = defaultTermsContent;
+                
+                lastRestoredNo = '';
+                pendingSaveNo = '';
+                if (saveDebounceTimer) {
+                    clearTimeout(saveDebounceTimer);
+                    saveDebounceTimer = null;
+                }
+                
+                initStructure();
+                renderItems();
+                updateEstimatePreview();
+                showToast('info', 'Form Reset', 'All fields have been reset to defaults.');
+            }
             
             /* ============================================================
-               AUTO-UPDATE EVENT LISTENERS
+               FORM FIELD LISTENERS (live preview)
                ============================================================ */
-            document.getElementById('estimateNo').addEventListener('input', updateEstimatePreview);
-            document.getElementById('estimateDate').addEventListener('input', updateEstimatePreview);
-            document.getElementById('validUntil').addEventListener('input', updateEstimatePreview);
-            document.getElementById('estimateStatus').addEventListener('change', updateEstimatePreview);
-            document.getElementById('clientName').addEventListener('input', updateEstimatePreview);
-            document.getElementById('clientGst').addEventListener('input', updateEstimatePreview);
-            document.getElementById('clientPhone').addEventListener('input', updateEstimatePreview);
-            document.getElementById('clientAddress').addEventListener('input', updateEstimatePreview);
-            document.getElementById('projectLocation').addEventListener('input', updateEstimatePreview);
-            document.getElementById('cgstRate').addEventListener('input', updateEstimatePreview);
-            document.getElementById('sgstRate').addEventListener('input', updateEstimatePreview);
-            document.getElementById('igstRate').addEventListener('input', updateEstimatePreview);
-            document.getElementById('roundOff').addEventListener('input', updateEstimatePreview);
-            document.getElementById('advancePercentage').addEventListener('input', updateEstimatePreview);
-            document.getElementById('workDuration').addEventListener('input', updateEstimatePreview);
-            document.getElementById('specialNotes').addEventListener('input', updateEstimatePreview);
-            document.getElementById('includeTerms').addEventListener('change', updateEstimatePreview);
-            document.getElementById('termsContent').addEventListener('input', updateEstimatePreview);
+            const previewFieldIds = [
+                'estimateNo', 'estimateDate', 'validUntil', 'estimateStatus',
+                'clientName', 'clientGst', 'clientPhone', 'clientAddress',
+                'projectLocation', 'cgstRate', 'sgstRate', 'igstRate',
+                'roundOff', 'advancePercentage', 'workDuration',
+                'specialNotes', 'includeTerms', 'termsContent'
+            ];
             
-            document.addEventListener('click', (e) => {
-                if (e.target === exportModal) {
-                    exportModal.classList.remove('active');
+            previewFieldIds.forEach(function(id) {
+                const el = document.getElementById(id);
+                if (!el) return;
+                const evt = (el.tagName === 'SELECT' || el.type === 'checkbox') ? 'change' : 'input';
+                el.addEventListener(evt, updateEstimatePreview);
+            });
+            
+            /* ============================================================
+               ESTIMATE NUMBER RESTORATION LISTENERS
+               ============================================================ */
+            const estimateNoField = document.getElementById('estimateNo');
+            
+            estimateNoField.addEventListener('input', function() {
+                if (estimateNoInputTimer) clearTimeout(estimateNoInputTimer);
+                estimateNoInputTimer = setTimeout(function() {
+                    estimateNoInputTimer = null;
+                    handleEstimateNoChange(true);
+                }, 700);
+            });
+            
+            estimateNoField.addEventListener('change', function() {
+                if (estimateNoInputTimer) {
+                    clearTimeout(estimateNoInputTimer);
+                    estimateNoInputTimer = null;
                 }
-                if (e.target === printPreviewModal) {
-                    printPreviewModal.classList.remove('active');
+                handleEstimateNoChange(false);
+            });
+            
+            /* Persist item edits as they happen (delegated so the existing
+               per-row handlers do not need to be modified). */
+            itemsContainer.addEventListener('input', function() {
+                scheduleEstimateSave();
+            });
+            
+            itemsContainer.addEventListener('click', function(e) {
+                if (e.target && e.target.closest && e.target.closest('.item-action-btn, .group-btn')) {
+                    scheduleEstimateSave();
                 }
             });
             
             /* ============================================================
-               INIT
+               INITIALISATION
                ============================================================ */
             initStructure();
             renderItems();
             updateEstimatePreview();
             
-            setTimeout(() => {
-                showToast('info', 'Welcome to Urban Kutir Estimate System', 'Fill in the details and click "Export Estimate" when ready.');
-            }, 1000);
+            updatePreviewBtn.addEventListener('click', handleUpdatePreviewAction);
+            updatePreviewBtnForm.addEventListener('click', handleUpdatePreviewAction);
+            updatePreviewBtnMobile.addEventListener('click', handleUpdatePreviewAction);
+            
+            exportEstimateBtn.addEventListener('click', openExportModal);
+            exportEstimateBtnMobile.addEventListener('click', openExportModal);
+            
+            resetFormBtn.addEventListener('click', resetForm);
+            resetFormBtnMobile.addEventListener('click', resetForm);
+            
+            addItemBtn.addEventListener('click', function() {
+                addItem(headers.length ? headers[headers.length - 1].id : null);
+            });
+            
+            addSectionBtn.addEventListener('click', addHeader);
         });
     </script>
 </body>
